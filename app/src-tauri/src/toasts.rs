@@ -88,9 +88,9 @@ impl Toaster {
             .retain(|candidate| candidate.state != SessionState::Done);
     }
 
-    pub fn flush_unless_focused(&mut self, focused: Option<&str>) -> Option<Toast> {
+    pub fn flush_unless_focused(&mut self, focused: &[String]) -> Option<Toast> {
         self.batch
-            .retain(|candidate| Some(candidate.session_id.as_str()) != focused);
+            .retain(|candidate| !focused.contains(&candidate.session_id));
         self.flush()
     }
 
@@ -254,7 +254,7 @@ mod tests {
             session("b", SessionState::NeedsPermission),
         ]));
         assert_eq!(
-            toaster.flush_unless_focused(Some("a")),
+            toaster.flush_unless_focused(&["a".to_string()]),
             Some(Toast {
                 title: "project-b needs permission".to_string(),
                 body: String::new(),
@@ -264,13 +264,13 @@ mod tests {
             session("a", SessionState::NeedsAnswer),
             session("b", SessionState::NeedsPermission),
         ]));
-        assert_eq!(toaster.flush_unless_focused(Some("a")), None);
+        assert_eq!(toaster.flush_unless_focused(&["a".to_string()]), None);
         toaster.observe(&snapshot(vec![
             session("a", SessionState::Done),
             session("b", SessionState::Done),
         ]));
         assert_eq!(
-            toaster.flush_unless_focused(None).unwrap().title,
+            toaster.flush_unless_focused(&[]).unwrap().title,
             "2 sessions finished"
         );
     }

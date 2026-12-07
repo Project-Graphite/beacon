@@ -49,9 +49,9 @@ pub enum Action {
     FinishClosing(u64),
     PanelHeight(f64),
     FlushToasts,
-    ToastFocus(Option<String>),
-    AcknowledgeFocus(Option<String>),
-    PeekGains(Vec<String>, Option<String>),
+    ToastFocus(Vec<String>),
+    AcknowledgeFocus(Vec<String>),
+    PeekGains(Vec<String>, Vec<String>),
     SetStyle(Style),
     ShowOn(String),
     ToggleAvoided(String),
@@ -254,13 +254,11 @@ impl Shell {
             Action::FlushToasts => {
                 jump::resolve_focus(&self.app, self.snapshot.as_ref(), Action::ToastFocus)
             }
-            Action::ToastFocus(focused) => self.flush_toasts(focused.as_deref()),
-            Action::AcknowledgeFocus(focused) => jump::acknowledge_focused(
-                &self.feed.home,
-                self.snapshot.as_ref(),
-                focused.as_deref(),
-            ),
-            Action::PeekGains(gained, focused) => self.peek_gains(&gained, focused.as_deref()),
+            Action::ToastFocus(focused) => self.flush_toasts(&focused),
+            Action::AcknowledgeFocus(focused) => {
+                jump::acknowledge_focused(&self.feed.home, self.snapshot.as_ref(), &focused)
+            }
+            Action::PeekGains(gained, focused) => self.peek_gains(&gained, &focused),
             Action::SetStyle(style) => {
                 if let Err(error) = positions::save_style(&self.feed.home, style) {
                     log_error!("cannot save the style: {error}");
@@ -472,13 +470,13 @@ impl Shell {
             && self.settings.attention_style == AttentionStyle::PulsePeek
     }
 
-    fn peek_gains(&mut self, gained: &[String], focused: Option<&str>) {
+    fn peek_gains(&mut self, gained: &[String], focused: &[String]) {
         if !self.peeking(gained) {
             return;
         }
         let unfocused: Vec<String> = gained
             .iter()
-            .filter(|id| focused != Some(id.as_str()))
+            .filter(|id| !focused.contains(id))
             .cloned()
             .collect();
         let Some(snapshot) = self.snapshot.as_ref().filter(|_| !unfocused.is_empty()) else {
@@ -803,7 +801,7 @@ impl Shell {
         }
     }
 
-    fn flush_toasts(&mut self, focused: Option<&str>) {
+    fn flush_toasts(&mut self, focused: &[String]) {
         let preferences = positions::ui_settings(&self.feed.home);
         if !preferences.toast_on_finished {
             self.toaster.drop_finished();

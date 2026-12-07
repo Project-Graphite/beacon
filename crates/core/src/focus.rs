@@ -143,17 +143,19 @@ pub fn resolve(session: &Session, processes: &[Process], windows: &[Window]) -> 
         })
 }
 
-pub fn session_in_foreground<'a>(
+pub fn sessions_in_foreground<'a>(
     sessions: &'a [Session],
     processes: &[Process],
     windows: &[Window],
     foreground: isize,
-) -> Option<&'a str> {
-    let mut owners = sessions.iter().filter(|session| {
-        resolve(session, processes, windows).is_some_and(|target| target.hwnd == foreground)
-    });
-    let owner = owners.next()?;
-    owners.next().is_none().then_some(owner.session_id.as_str())
+) -> Vec<&'a str> {
+    sessions
+        .iter()
+        .filter(|session| {
+            resolve(session, processes, windows).is_some_and(|target| target.hwnd == foreground)
+        })
+        .map(|session| session.session_id.as_str())
+        .collect()
 }
 
 pub fn session_link(session: &Session, target: &Target, prompt: Option<&str>) -> Option<String> {
@@ -191,14 +193,16 @@ pub fn locate(session: &Session) -> io::Result<Option<Target>> {
     ))
 }
 
-pub fn foreground_session(sessions: &[Session]) -> io::Result<Option<String>> {
-    Ok(session_in_foreground(
+pub fn foreground_sessions(sessions: &[Session]) -> io::Result<Vec<String>> {
+    Ok(sessions_in_foreground(
         sessions,
         &platform::processes()?,
         &platform::top_level_windows(),
         platform::foreground_window(),
     )
-    .map(str::to_string))
+    .into_iter()
+    .map(str::to_string)
+    .collect())
 }
 
 pub fn jump(session: &Session) -> io::Result<JumpOutcome> {

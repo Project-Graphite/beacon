@@ -148,8 +148,8 @@ fn five_sessions_share_one_vscode_window() {
         );
     }
     assert_eq!(
-        session_in_foreground(&sessions, &processes, &windows, 100),
-        None
+        sessions_in_foreground(&sessions, &processes, &windows, 100),
+        ["s20", "s21", "s22", "s23", "s24"]
     );
 }
 
@@ -386,7 +386,7 @@ fn a_parent_cycle_terminates() {
 }
 
 #[test]
-fn the_foreground_session_is_the_only_one_on_that_window() {
+fn every_session_on_the_foreground_window_is_in_the_foreground() {
     let mut processes = terminal(42);
     processes.extend(vscode("Code.exe", &[20, 21]).into_iter().skip(1));
     let windows = [
@@ -400,22 +400,19 @@ fn the_foreground_session_is_the_only_one_on_that_window() {
         session("code-b", 21, r"C:\work\beacon", "claude-vscode"),
     ];
     assert_eq!(
-        session_in_foreground(&sessions, &processes, &windows, 400),
-        Some("terminal")
+        sessions_in_foreground(&sessions, &processes, &windows, 400),
+        ["terminal"]
     );
     assert_eq!(
-        session_in_foreground(&sessions, &processes, &windows, 100),
-        None
+        sessions_in_foreground(&sessions, &processes, &windows, 100),
+        ["code-a", "code-b"]
     );
-    assert_eq!(
-        session_in_foreground(&sessions, &processes, &windows, 700),
-        None
-    );
+    assert!(sessions_in_foreground(&sessions, &processes, &windows, 700).is_empty());
     let mut ended = sessions.clone();
     ended[1].state = SessionState::Ended;
     assert_eq!(
-        session_in_foreground(&ended, &processes, &windows, 100),
-        Some("code-b")
+        sessions_in_foreground(&ended, &processes, &windows, 100),
+        ["code-b"]
     );
 }
 
