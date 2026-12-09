@@ -1,4 +1,4 @@
-use crate::displays::target;
+use crate::displays::{DisplayChoice, target};
 use crate::feed::{self, Feed};
 use crate::geometry::{
     Corner, Edge, PressTarget, Rect, place_panel, place_panel_on_edge, press_target, primary,
@@ -116,6 +116,7 @@ pub struct Shell {
     unseen: Unseen,
     closings: u64,
     settings: UiSettings,
+    display_choice: DisplayChoice,
     presence: Presence,
     unused: Unused,
     quit_armed: Option<Instant>,
@@ -172,6 +173,7 @@ impl Shell {
             unseen: Unseen::default(),
             closings: 0,
             settings: positions::ui_settings(&feed.home),
+            display_choice: positions::display_choice(&feed.home),
             presence: Presence::default(),
             unused: Unused::default(),
             quit_armed: None,
@@ -219,7 +221,10 @@ impl Shell {
                 Some(Mode::Sticky | Mode::Pinned) => self.put_away(),
                 _ => self.open(Mode::Sticky, true),
             },
-            Action::Pill(PillEvent::Moved) => self.overlay_changed(),
+            Action::Pill(PillEvent::Moved) => {
+                self.display_choice = positions::display_choice(&self.feed.home);
+                self.overlay_changed();
+            }
             Action::Pill(PillEvent::HoverTick) => self.check_hover(),
             Action::Pill(PillEvent::FullscreenChanged) => self.yield_to_fullscreen(),
             Action::Pill(PillEvent::ForegroundChanged) => {
@@ -361,6 +366,7 @@ impl Shell {
 
     fn apply_settings(&mut self) {
         self.settings = positions::ui_settings(&self.feed.home);
+        self.display_choice = positions::display_choice(&self.feed.home);
         pill::configure(self.settings.clone());
         self.show_tab();
     }
@@ -507,13 +513,14 @@ impl Shell {
         if let Err(error) = saved {
             log_error!("cannot save the display choice: {error}");
         }
+        self.display_choice = positions::display_choice(&self.feed.home);
         pill::retarget();
         self.overlay_changed();
     }
 
     fn placement(&self) -> Option<(Rect, f64)> {
         let monitors = platform::monitors();
-        target(&monitors, &positions::display_choice(&self.feed.home))
+        target(&monitors, &self.display_choice)
             .or(primary(&monitors))
             .map(|monitor| match pill::shown_tab() {
                 Some((tab, edge)) => place_panel_on_edge(tab, edge, monitor, self.panel_height),

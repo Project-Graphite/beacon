@@ -52,7 +52,7 @@ import { promptBoxId } from './lib/prompts.ts';
 import { fullyShown, thumbFraction } from './lib/scroll.ts';
 import { keyTarget, requestId, requestQueue, requestsOf, resolutionNotices, type ResolutionNotice } from './lib/queue.ts';
 import { reuseEqual } from './lib/reuse.ts';
-import { cardId, crossedOff, findSession, groupSessions, sessionTabs, sessionTitle } from './lib/sessions.ts';
+import { cardId, crossedOff, findSession, groupSessions, sessionTabs, sessionTitle, type GroupEntries } from './lib/sessions.ts';
 import { flashRow } from './motion.ts';
 
 const NOTICE_MS = 4000;
@@ -99,6 +99,8 @@ export function App() {
   const [settingsParts, setSettingsParts] = useState<SettingsPart[]>([]);
   const [hidden, setHidden] = useState<{ sessionId: string; title: string } | null>(null);
   const hiddenTimer = useRef(0);
+  const onKey = useRef<((event: KeyboardEvent) => void) | null>(null);
+  const groupEntries = useRef<GroupEntries>(new Map());
   const panel = useRef<HTMLElement>(null);
   const scrollArea = useRef<HTMLDivElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
@@ -111,6 +113,8 @@ export function App() {
   const nextJumpNoticeId = useRef(-1);
   const opening = useRef<string | null>(null);
   const shownView = useRef('list');
+
+  useEffect(() => () => window.clearTimeout(hiddenTimer.current), []);
 
   const fail = useCallback((error: unknown) => setFailure(errorText(error)), []);
 
@@ -209,7 +213,7 @@ export function App() {
   }, []);
 
   const sessions = snapshot?.sessions ?? NO_SESSIONS;
-  const { groups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions), [sessions]);
+  const { groups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions, groupEntries.current), [sessions]);
   const ended = useMemo(() => {
     if (!endedList) return recentlyEnded;
     const latestIds = new Set(sessions.map((session) => session.session_id));
@@ -398,7 +402,7 @@ export function App() {
     window.setTimeout(() => document.getElementById(promptBoxId(sessionId))?.focus({ preventScroll: !openSession }));
 
   useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
+    onKey.current = (event: KeyboardEvent) => {
       const element = target && document.getElementById(requestId(target.id));
       const { prevent, action } = decideKey(
         {
@@ -471,9 +475,13 @@ export function App() {
           break;
       }
     };
+  });
+
+  useEffect(() => {
+    const handleKey = (event: KeyboardEvent) => onKey.current?.(event);
     window.addEventListener('keydown', handleKey);
     return () => window.removeEventListener('keydown', handleKey);
-  });
+  }, []);
 
   const renderView = (key: string, active: boolean) => {
     const keys = active ? requestKeys.current : null;

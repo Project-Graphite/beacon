@@ -86,7 +86,7 @@ fn forward(event: &str, started: Instant, sent: Sender<()>) -> Option<HookReply>
             }
         }
         if !tried_launch {
-            if !start_app(&home, event) || !event.contains(':') {
+            if !start_app(&home, event) {
                 return None;
             }
             tried_launch = true;

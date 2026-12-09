@@ -58,7 +58,11 @@ export function PromptBox({ session, onJumpReport }: PromptBoxProps) {
               readOnly={sending}
               onChange={(event) => setText(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+                if (
+                  event.key === 'Enter' &&
+                  !event.nativeEvent.isComposing &&
+                  (event.ctrlKey || event.metaKey || (!event.shiftKey && !text.includes('\n')))
+                ) {
                   event.preventDefault();
                   send();
                 }

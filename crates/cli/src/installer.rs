@@ -6,7 +6,12 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
+use std::os::windows::fs::MetadataExt as _;
+use std::os::windows::io::AsRawHandle as _;
 use std::path::{Path, PathBuf};
+use windows_sys::Win32::Storage::FileSystem::{
+    BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
+};
 
 const MANAGED_DIR: &str = r"C:\Program Files\ClaudeCode";
 const MAX_BACKUPS_PER_KIND: usize = 10;
@@ -134,8 +139,7 @@ pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
         report.push_str("Nothing was changed. Run again with --yes to install.\n");
         return Ok(report);
     }
-    let previous =
-        read_record(paths)?.filter(|record| same_path(&record.settings_path, &paths.settings));
+    let previous = read_record(paths)?;
     let previous_copy = previous
         .as_ref()
         .map(|record| record.installed_copy_path.clone());
@@ -189,12 +193,21 @@ pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
         created,
         installed_at: utc_timestamp(now_ms()),
     };
-    let record_bytes = serde_json::to_vec_pretty(&record).context("cannot encode install.json")?;
-    write_atomic(&paths.record(), &record_bytes)?;
-    let referenced = [
-        Some(record.installed_copy_path.as_path()),
-        record.backup_path.as_deref(),
-    ];
+    let mut records = other_records(paths)?;
+    records.push(record);
+    write_atomic(
+        &paths.record(),
+        &serde_json::to_vec_pretty(&records).context("cannot encode install.json")?,
+    )?;
+    let referenced: Vec<Option<&Path>> = records
+        .iter()
+        .flat_map(|record| {
+            [
+                Some(record.installed_copy_path.as_path()),
+                record.backup_path.as_deref(),
+            ]
+        })
+        .collect();
     for kind in [".json", ".installed.json"] {
         prune_backups(&paths.backups(), kind, &referenced);
     }
@@ -204,14 +217,7 @@ pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
 
 pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
     let record = read_record(paths)?;
-    if let Some(record) = &record
-        && !same_path(&record.settings_path, &paths.settings)
-    {
-        return Err(format!(
-            "install.json records {}; pass --settings with that path",
-            record.settings_path.display()
-        ));
-    }
+    let others = other_records(paths)?;
     let current = read_optional(&paths.settings)?;
     let restored = record.as_ref().and_then(|record| {
         let unchanged =
@@ -243,7 +249,8 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
     };
     let helper = paths.helper();
     let settings_change = target != current;
-    if record.is_none() && !settings_change && !helper.exists() {
+    let remove_helper = others.is_empty() && helper.exists();
+    if record.is_none() && !settings_change && !remove_helper {
         return Ok(format!(
             "Beacon is not installed for {}: nothing to do.\n",
             paths.settings.display()
@@ -255,14 +262,19 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
         current.as_deref(),
         target.as_deref(),
     ));
-    if helper.exists() {
+    if remove_helper {
         let _ = writeln!(report, "Helper:   {} will be deleted", helper.display());
     }
     if record.is_some() {
         let _ = writeln!(
             report,
-            "Record:   {} will be deleted",
-            paths.record().display()
+            "Record:   {} will be {}",
+            paths.record().display(),
+            if others.is_empty() {
+                "deleted"
+            } else {
+                "updated"
+            }
         );
     }
     if !apply {
@@ -285,14 +297,21 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
                 .context(format_args!("cannot delete {}", paths.settings.display()))?,
         }
     }
-    remove_retired_helpers(&paths.bin());
-    match std::fs::remove_file(&helper) {
-        Err(failure) if failure.kind() != io::ErrorKind::NotFound => {
-            retire_helper(&helper, failure)?
+    if others.is_empty() {
+        remove_retired_helpers(&paths.bin());
+        match std::fs::remove_file(&helper) {
+            Err(failure) if failure.kind() != io::ErrorKind::NotFound => {
+                retire_helper(&helper, failure)?
+            }
+            _ => {}
         }
-        _ => {}
+        remove_if_present(&paths.record())?;
+    } else if record.is_some() {
+        write_atomic(
+            &paths.record(),
+            &serde_json::to_vec_pretty(&others).context("cannot encode install.json")?,
+        )?;
     }
-    remove_if_present(&paths.record())?;
     report.push_str("Uninstalled.\n");
     Ok(report)
 }
@@ -374,10 +393,33 @@ pub fn managed_policy_findings(managed_dir: &Path) -> Vec<Check> {
         .collect()
 }
 
-fn read_record(paths: &Paths) -> Result<Option<InstallRecord>, String> {
-    read_optional(&paths.record())?
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum RecordFile {
+    One(InstallRecord),
+    Many(Vec<InstallRecord>),
+}
+
+fn read_records(paths: &Paths) -> Result<Vec<InstallRecord>, String> {
+    Ok(read_optional(&paths.record())?
         .map(|bytes| serde_json::from_slice(&bytes).context(paths.record().display()))
-        .transpose()
+        .transpose()?
+        .map_or_else(Vec::new, |file| match file {
+            RecordFile::One(record) => vec![record],
+            RecordFile::Many(records) => records,
+        }))
+}
+
+fn read_record(paths: &Paths) -> Result<Option<InstallRecord>, String> {
+    Ok(read_records(paths)?
+        .into_iter()
+        .find(|record| same_path(&record.settings_path, &paths.settings)))
+}
+
+fn other_records(paths: &Paths) -> Result<Vec<InstallRecord>, String> {
+    let mut records = read_records(paths)?;
+    records.retain(|record| !same_path(&record.settings_path, &paths.settings));
+    Ok(records)
 }
 
 pub(crate) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
@@ -400,18 +442,37 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
         std::fs::create_dir_all(parent)
             .context(format_args!("cannot create {}", parent.display()))?;
     }
+    if is_linked(path) {
+        return write_synced(path, bytes);
+    }
     let mut staged = path.as_os_str().to_owned();
     staged.push(".beacon.tmp");
-    std::fs::File::create(&staged)
+    write_synced(Path::new(&staged), bytes)?;
+    std::fs::rename(&staged, path).context(format_args!("cannot replace {}", path.display()))
+}
+
+fn is_linked(path: &Path) -> bool {
+    if std::fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
+    {
+        return true;
+    }
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    unsafe {
+        GetFileInformationByHandle(file.as_raw_handle(), &mut info) != 0 && info.nNumberOfLinks > 1
+    }
+}
+
+fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    std::fs::File::create(path)
         .and_then(|mut file| {
             file.write_all(bytes)?;
             file.sync_all()
         })
-        .context(format_args!(
-            "cannot write {}",
-            Path::new(&staged).display()
-        ))?;
-    std::fs::rename(&staged, path).context(format_args!("cannot replace {}", path.display()))
+        .context(format_args!("cannot write {}", path.display()))
 }
 
 pub(crate) fn install_helper(source: &Path, helper: &Path) -> Result<(), String> {

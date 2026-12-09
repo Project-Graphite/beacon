@@ -220,7 +220,7 @@ impl Engine {
     }
 
     pub fn persisted_state(&self) -> io::Result<Vec<u8>> {
-        Ok(serde_json::to_vec_pretty(&PersistedState {
+        Ok(serde_json::to_vec(&PersistedState {
             sessions: self.sessions.values().cloned().collect(),
             snoozed_until_ms: self.snoozed_until_ms,
         })?)
@@ -1532,11 +1532,9 @@ impl Engine {
     pub fn check_stalls(&mut self, now: u64) {
         let stall_ms = self.config.stall_minutes.saturating_mul(60_000);
         let mut stalled = Vec::new();
-        for session in self
-            .sessions
-            .values()
-            .filter(|session| session.state == SessionState::Working)
-        {
+        for session in self.sessions.values().filter(|session| {
+            session.state == SessionState::Working && session.step_current.is_none()
+        }) {
             let runtime = self.runtime.entry(session.session_id.clone()).or_default();
             let transcript_len = session
                 .transcript_path

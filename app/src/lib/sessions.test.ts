@@ -7,6 +7,7 @@ import {
   crossedOff,
   findSession,
   groupSessions,
+  type GroupEntries,
   metaItems,
   needsInput,
   providerLabel,
@@ -173,6 +174,30 @@ test('task progress is the done fraction, and zero without tasks', () => {
   assert.equal(taskProgress(session({})), 0);
   assert.equal(taskProgress(session({ tasks_created: 4, tasks_completed: 1 })), 0.25);
   assert.equal(taskProgress(session({ tasks_created: 3, tasks_completed: 3 })), 1);
+});
+
+test('a session keeps its place in a group while newer events arrive, and re-enters at the top when its group changes', () => {
+  const entries: GroupEntries = new Map();
+  const first = [
+    session({ session_id: 'a', state: 'working', last_event_ms: 1 }),
+    session({ session_id: 'b', state: 'working', last_event_ms: 2 }),
+  ];
+  assert.deepEqual(ids(groupSessions(first, entries).groups[0].sessions), ['b', 'a']);
+  const later = [
+    session({ session_id: 'a', state: 'working', last_event_ms: 9 }),
+    session({ session_id: 'b', state: 'working', last_event_ms: 2 }),
+    session({ session_id: 'c', state: 'working', last_event_ms: 5 }),
+  ];
+  assert.deepEqual(ids(groupSessions(later, entries).groups[0].sessions), ['c', 'b', 'a']);
+  const moved = [
+    session({ session_id: 'a', state: 'needs_answer', attention: true, alerting: true, last_event_ms: 10 }),
+    session({ session_id: 'b', state: 'working', last_event_ms: 2 }),
+    session({ session_id: 'c', state: 'working', last_event_ms: 5 }),
+  ];
+  assert.deepEqual(
+    groupSessions(moved, entries).groups.map((group) => [group.label, ids(group.sessions)]),
+    [['Needs you', ['a']], ['Working', ['c', 'b']]],
+  );
 });
 
 test('crossed off sessions leave the groups and the ended list for their own, newest first', () => {

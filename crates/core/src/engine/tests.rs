@@ -1749,6 +1749,16 @@ fn working_sessions_stall_only_when_quiet_and_the_transcript_is_unchanged() {
 }
 
 #[test]
+fn a_session_with_a_running_tool_does_not_stall() {
+    let mut fixture = fixture();
+    fixture.send(PRE_TOOL_USE);
+    let start = fixture.session().last_event_ms;
+    fixture.engine.check_stalls(start);
+    fixture.engine.check_stalls(start + 60 * 60_000);
+    assert_eq!(fixture.state(), SessionState::Working);
+}
+
+#[test]
 fn set_config_applies_to_the_running_engine_and_its_snapshot() {
     let mut fixture = fixture();
     let home = fixture.home.0.clone();

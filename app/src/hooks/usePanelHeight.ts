@@ -6,7 +6,7 @@ const FIT_TIMEOUT_MS = 150;
 
 export const PanelFit = createContext<(extra?: number) => Promise<void>>(() => Promise.resolve());
 
-const shrinking = (content: HTMLElement) =>
+const collapsing = (content: HTMLElement) =>
   content
     .getAnimations({ subtree: true })
     .filter((animation) => animation instanceof CSSTransition
@@ -47,8 +47,8 @@ export function usePanelHeight(
     const settle = () => {
       frame = 0;
       const height = Math.max(needed(), ...holding.current.values());
-      const running = height < reported.current ? shrinking(inner) : [];
-      if (height < reported.current && running.length > 0) {
+      const running = height !== reported.current ? collapsing(inner) : [];
+      if (running.length > 0) {
         if (!waiting) {
           waiting = true;
           void Promise.allSettled(running.map((animation) => animation.finished)).then(() => {

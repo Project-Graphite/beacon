@@ -121,9 +121,24 @@ const groupIndex = (session: Session) => {
 const newestFirst = (sessions: Session[]) =>
   [...sessions].sort((a, b) => b.last_event_ms - a.last_event_ms);
 
-export function groupSessions(sessions: Session[]): { groups: SessionGroup[]; ended: Session[] } {
+export type GroupEntries = Map<string, { group: number; ms: number }>;
+
+export function groupSessions(
+  sessions: Session[],
+  entries: GroupEntries = new Map(),
+): { groups: SessionGroup[]; ended: Session[] } {
   const listed = sessions.filter((session) => !session.dismissed);
-  const live = newestFirst(listed.filter((session) => session.state !== 'ended'));
+  const current = listed.filter((session) => session.state !== 'ended');
+  for (const id of entries.keys()) {
+    if (!current.some((session) => session.session_id === id)) entries.delete(id);
+  }
+  for (const session of current) {
+    const group = groupIndex(session);
+    if (entries.get(session.session_id)?.group !== group) {
+      entries.set(session.session_id, { group, ms: session.last_event_ms });
+    }
+  }
+  const live = [...current].sort((a, b) => entries.get(b.session_id)!.ms - entries.get(a.session_id)!.ms);
   return {
     groups: GROUP_LABELS.map((label, index) => ({
       label,
