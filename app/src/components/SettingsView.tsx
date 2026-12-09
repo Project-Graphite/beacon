@@ -18,9 +18,11 @@ import {
   type AppInfo,
   type LiveConfig,
   type Overlay,
+  type BuiltInProvider,
   type UiSettings,
 } from '../beacon';
 import { errorText } from '../lib/format.ts';
+import { PROVIDER_LABELS } from '../lib/sessions.ts';
 import {
   ATTENTION_CHOICES,
   attentionSummary,
@@ -55,7 +57,7 @@ import { Slider } from './Slider';
 import { Switch } from './Switch';
 import { TextButton } from './TextButton';
 
-export type SettingsPart = 'overlay' | 'attention' | 'startup' | 'behaviour' | 'hooks' | 'about';
+export type SettingsPart = 'overlay' | 'attention' | 'startup' | 'behaviour' | 'hooks' | 'about' | BuiltInProvider;
 
 const FIELD =
   'h-7 rounded-field border border-line bg-raised px-2.5 text-secondary text-ink shadow-card transition-colors duration-150 ease-settle placeholder:text-faint disabled:opacity-45';
@@ -224,8 +226,8 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
         <SettingsRow
-          label="Pin panel while Claude is active"
-          help="While Claude is working or needs you, the panel opens by itself without taking focus and stays open until 5 s after Claude is done."
+          label="Pin panel during activity"
+          help="The panel opens without taking focus while a session is working or needs you and stays open for 5 seconds after work stops."
         >
           {(field) => (
             <Switch
@@ -329,7 +331,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
         </SettingsRow>
         <SettingsRow
           label="Close when unused for"
-          help="Beacon quits after Claude has been unused this long. Only when it starts with Claude."
+          help="When launched by a session, Beacon quits after this much time without a live session."
           disabled={ui.start_mode !== 'claude'}
         >
           {(field) => (
@@ -403,7 +405,16 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
       </SettingsSection>
-      <HooksSection open={openParts.includes('hooks')} onToggle={() => onToggle('hooks')} />
+      <SettingsSection label="Session integrations" summary="Claude Code, Codex, Antigravity, Copilot" {...section('hooks')}>
+        <div className="mx-3 rounded-field border border-line-soft">
+          {(Object.keys(PROVIDER_LABELS) as BuiltInProvider[]).map((provider) => (
+            <HooksSection key={provider} provider={provider} {...section(provider)} />
+          ))}
+        </div>
+        <p className="px-4 pt-3 text-secondary text-muted">
+          For another local agent, send its lifecycle events with <code>beacon track</code>. Run <code>beacon help</code> for the format.
+        </p>
+      </SettingsSection>
       <SettingsSection label="About" summary={info ? `Beacon ${info.version}` : ''} {...section('about')}>
         <SettingsRow label="Version">
           {(field) => (

@@ -1,4 +1,5 @@
-use beacon_core::Decision;
+use beacon_core::{Decision, Provider};
+use beacon_protocol::external_hook;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 
@@ -7,6 +8,7 @@ Usage:
   beacon daemon
   beacon stop
   beacon status [--watch] [--json] [--all]
+  beacon track <agent> <event>
   beacon decide <id> allow
   beacon decide <id> deny [--message <text>] [--stop]
   beacon decide <id> answer \"<question>=<label>\" ...
@@ -20,10 +22,17 @@ Usage:
   beacon snooze <session-id-or-unique-prefix|all> <minutes>
   beacon unsnooze <session-id-or-unique-prefix|all>
   beacon usage [--refresh]
-  beacon install [--settings <path>] [--yes]
-  beacon uninstall [--settings <path>] [--yes]
+  beacon install [--provider claude|codex|antigravity|copilot] [--settings <claude-path>] [--yes]
+  beacon uninstall [--provider claude|codex|antigravity|copilot] [--settings <claude-path>] [--yes]
   beacon doctor [--settings <path>]
   beacon help
+
+Track reads one JSON object from standard input. Include a string session_id and
+optionally cwd and model. Choose a lowercase agent ID such as my-agent.
+Events: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse,
+PostToolUseFailure, Stop, StopFailure, Interrupt, SessionEnd.
+Use prompt with UserPromptSubmit, tool_name with tool events, error with
+StopFailure, and last_assistant_message with Stop.
 ";
 
 #[derive(Debug, PartialEq)]
@@ -31,6 +40,9 @@ pub enum Command {
     Help,
     Daemon,
     Stop,
+    Track {
+        tag: String,
+    },
     Status {
         watch: bool,
         json: bool,
@@ -75,6 +87,11 @@ pub enum Command {
     },
     Uninstall {
         settings: Option<PathBuf>,
+        yes: bool,
+    },
+    Integration {
+        provider: Provider,
+        install: bool,
         yes: bool,
     },
     Doctor {
@@ -131,6 +148,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         ("help" | "--help" | "-h", []) => Ok(Command::Help),
         ("daemon", []) => Ok(Command::Daemon),
         ("stop", []) => Ok(Command::Stop),
+        ("track", [agent, event]) => {
+            let tag = format!("agent:{agent}:{event}");
+            external_hook(&tag).ok_or("invalid agent ID or tracking event")?;
+            Ok(Command::Track { tag })
+        }
         ("status", _) => {
             let options = Options::parse(rest, &["--watch", "--json", "--all"], &[])?;
             Ok(Command::Status {
@@ -174,9 +196,22 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             refresh: Options::parse(rest, &["--refresh"], &[])?.has("--refresh"),
         }),
         ("install" | "uninstall", _) => {
-            let options = Options::parse(rest, &["--yes"], &["--settings"])?;
+            let options = Options::parse(rest, &["--yes"], &["--settings", "--provider"])?;
             let settings = options.value("--settings").map(PathBuf::from);
             let yes = options.has("--yes");
+            if let Some(provider) = options.value("--provider") {
+                let provider = Provider::from_key(&provider).ok_or("unknown hook provider")?;
+                if provider != Provider::Claude {
+                    if settings.is_some() {
+                        return Err("--settings applies to Claude Code".to_string());
+                    }
+                    return Ok(Command::Integration {
+                        provider,
+                        install: command == "install",
+                        yes,
+                    });
+                }
+            }
             Ok(if command == "install" {
                 Command::Install { settings, yes }
             } else {
@@ -284,6 +319,19 @@ mod tests {
 
     fn parsed(line: &[&str]) -> Result<Command, String> {
         parse(&line.iter().map(|arg| arg.to_string()).collect::<Vec<_>>())
+    }
+
+    #[test]
+    fn track_accepts_observation_events_for_custom_agents() {
+        assert_eq!(
+            parsed(&["track", "my-agent", "Stop"]),
+            Ok(Command::Track {
+                tag: "agent:my-agent:Stop".to_string()
+            })
+        );
+        assert!(parsed(&["track", "my-agent", "PermissionRequest"]).is_err());
+        assert!(parsed(&["track", "codex", "Stop"]).is_err());
+        assert!(parsed(&["track", "two:parts", "Stop"]).is_err());
     }
 
     #[test]

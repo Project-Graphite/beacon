@@ -32,6 +32,7 @@ import {
 } from './beacon';
 import { EmptyState } from './components/EmptyState';
 import { Header } from './components/Header';
+import { OutlineButton } from './components/OutlineButton';
 import { SessionList } from './components/SessionList';
 import { SessionRow } from './components/SessionRow';
 import { SessionView } from './components/SessionView';
@@ -93,7 +94,6 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [ui, setUi] = useState<UiSettings>(initialUi);
   const [closing, setClosing] = useState(false);
-  const [entrance, setEntrance] = useState(0);
   const [viewReset, setViewReset] = useState(0);
   const [moreOpen, setMoreOpen] = useState<string[]>([]);
   const [settingsParts, setSettingsParts] = useState<SettingsPart[]>([]);
@@ -165,7 +165,6 @@ export function App() {
         setOpenId(null);
         setSettingsOpen(false);
         if (shownView.current !== 'list') setViewReset((count) => count + 1);
-        setEntrance((count) => count + 1);
       }
       shown.current = true;
       setClosing(false);
@@ -211,13 +210,16 @@ export function App() {
 
   const sessions = snapshot?.sessions ?? NO_SESSIONS;
   const { groups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions), [sessions]);
-  const ended = useMemo(() => (endedList ?? NO_SESSIONS).filter((session) => !session.dismissed), [endedList]);
+  const ended = useMemo(() => {
+    if (!endedList) return recentlyEnded;
+    const latestIds = new Set(sessions.map((session) => session.session_id));
+    return [...recentlyEnded, ...endedList.filter((session) => !session.dismissed && !latestIds.has(session.session_id))];
+  }, [endedList, recentlyEnded, sessions]);
   const listed = useMemo(() => sessions.filter((session) => !session.dismissed), [sessions]);
   const endedKey = `${snapshot?.ended_count ?? 0}:${recentlyEnded.map((session) => session.session_id)}`;
   const crossed = useMemo(() => crossedOff(sessions), [sessions]);
   const listOrder = [...groups.flatMap((group) => group.sessions), ...ended];
-  const endedShown = endedOpen && endedList !== null;
-  const visible = [...groups.flatMap((group) => group.sessions), ...(endedShown ? ended : [])];
+  const visible = [...groups.flatMap((group) => group.sessions), ...(endedOpen ? ended : [])];
   const openSession = findSession(sessions, ended, openId);
   const queue = requestQueue(snapshot?.pending ?? []);
   const keyState = { openSession: openSession ?? null, selectedId, visible, queue, chosenRequestId };
@@ -252,7 +254,6 @@ export function App() {
           queue.map((request) => request.id),
         ].join('|')
       : null,
-    entrance,
   );
 
   const targetSettled = useSettled(target?.id ?? null);
@@ -282,8 +283,10 @@ export function App() {
     getEnded().then(
       (list) => current && setEndedList(list),
       (error) => {
-        fail(error);
-        if (current) setEndedOpen(false);
+        if (current) {
+          fail(error);
+          setEndedList(recentlyEnded);
+        }
       },
     );
     return () => {
@@ -292,9 +295,10 @@ export function App() {
   }, [endedOpen, endedKey, fail]);
 
   const firstVisibleId = visible[0]?.session_id ?? null;
+  const selectionInList = visible.some((session) => session.session_id === selectedId);
   useEffect(() => {
-    if (opened?.focused) setSelectedId((selected) => selected ?? firstVisibleId);
-  }, [opened?.focused, firstVisibleId]);
+    if (opened?.focused && !openId && !settingsOpen && !selectionInList) setSelectedId(firstVisibleId);
+  }, [opened?.focused, firstVisibleId, openId, settingsOpen, selectionInList]);
 
   const selectionLost = selectedId !== null && openId === null && !visible.some((session) => session.session_id === selectedId);
   useEffect(() => {
@@ -529,19 +533,26 @@ export function App() {
       <>
         {snapshot === null && <EmptyState title="Not connected to the Beacon core" detail="Sessions appear once it is running" />}
         {snapshot?.sessions.length === 0 && (
-          <EmptyState title="No Claude sessions running" detail="Sessions appear here when Claude Code starts" />
+          <EmptyState title="No sessions yet" detail="Connect an app to see its sessions here.">
+            <OutlineButton
+              onClick={() => {
+                setSettingsParts((parts) => parts.includes('hooks') ? parts : [...parts, 'hooks']);
+                openSettings();
+              }}
+            >
+              Session integrations
+            </OutlineButton>
+          </EmptyState>
         )}
         <SessionList
           groups={groups}
           ended={ended}
           endedCount={snapshot?.ended_count ?? 0}
           crossed={crossed}
-          endedOpen={endedShown}
+          endedOpen={endedOpen}
+          endedLoading={endedList === null}
           crossedOpen={crossedOpen}
-          onToggleEnded={() => {
-            if (!endedOpen) setEndedList(null);
-            setEndedOpen(!endedOpen);
-          }}
+          onToggleEnded={() => setEndedOpen((open) => !open)}
           onToggleCrossed={() => setCrossedOpen(!crossedOpen)}
           renderRow={(session) => renderRow(session, false)}
           renderCrossedRow={(session) => renderRow(session, true)}
@@ -599,7 +610,7 @@ export function App() {
                   <TextButton onClick={() => undoHide(hidden.sessionId)}>Undo</TextButton>
                 </div>
               )}
-              <div ref={ghosts} aria-hidden="true" className="pointer-events-none absolute inset-0" />
+              <div ref={ghosts} inert aria-hidden="true" className="pointer-events-none absolute inset-0" />
             </div>
           </div>
           <div aria-hidden="true" className="scroll-thumb" />

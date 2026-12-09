@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import type { Session } from '../beacon';
-import { needsInput, sessionTitle } from '../lib/sessions.ts';
+import { needsInput, providerLabel, sessionTitle } from '../lib/sessions.ts';
 import { Avatar } from './Avatar';
 
 interface SessionTabsProps {
@@ -22,7 +22,8 @@ export function SessionTabs({ tabs, currentId, onSwitch }: SessionTabsProps) {
           type="button"
           role="tab"
           aria-selected={tab.session_id === currentId}
-          title={`${sessionTitle(tab)} ([ and ] switch)`}
+          aria-label={`${providerLabel(tab)} · ${sessionTitle(tab)}`}
+          title={`${providerLabel(tab)} · ${sessionTitle(tab)} ([ and ] switch)`}
           onClick={() => onSwitch(tab.session_id)}
           className="press relative grid size-7 shrink-0 place-items-center rounded-field enabled:hover:bg-surface"
         >

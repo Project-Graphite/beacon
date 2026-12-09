@@ -14,7 +14,7 @@ use crate::progress::{LABEL_CHARS, StepKind, step_kind};
 use crate::prompts::{PromptPath, UNDELIVERED_REASON, followup, stop_output};
 use crate::redact::redact;
 use crate::session::{
-    McpRequest, Session, activity_line, display_title, surface_from_image, title_line,
+    McpRequest, Provider, Session, activity_line, display_title, surface_from_image, title_line,
 };
 use crate::state::{AgentStatus, Input, PermissionKind, SessionState, StartSource, ToolEvent};
 use crate::usage::{SessionUsage, TranscriptTitles, UsageStatus};
@@ -33,6 +33,7 @@ const RESOLVED_KEPT: usize = 32;
 const DOCTOR_REPLY: &[u8] = br#"{"beacon":"ok"}"#;
 const ENDED_KEPT_MS: u64 = 2 * 60 * 60 * 1000;
 const ENDED_KEPT: usize = 20;
+const HOOK_SESSION_IDLE_MS: u64 = 30 * 60 * 1000;
 const ENDED_IN_SNAPSHOT: usize = 5;
 const TIMELINE_KEPT: usize = 60;
 const LISTINGS_MISSED_BEFORE_ENDING: u32 = 2;
@@ -179,6 +180,7 @@ impl Engine {
         engine.usage_wanted = engine
             .sessions
             .values()
+            .filter(|session| session.provider == Provider::Claude)
             .filter_map(|session| {
                 Some((session.session_id.clone(), session.transcript_path.clone()?))
             })
@@ -348,6 +350,10 @@ impl Engine {
             }
             Request::Decide { id, decision } => self.decide(id, decision),
             Request::Acknowledge { session_id } => self.acknowledge(&session_id, now_ms()),
+            Request::AcknowledgeFinished => {
+                self.acknowledge_finished();
+                Ok(())
+            }
             Request::Dismiss { session_id } => self.dismiss(&session_id, now_ms()),
             Request::Undismiss { session_id } => self.undismiss(&session_id),
             Request::Snooze { minutes: 0, .. } => {
@@ -681,7 +687,7 @@ impl Engine {
         if meta.event == DOCTOR_EVENT {
             return HookOutcome::Reply(HookReply::Stdout(DOCTOR_REPLY.to_vec()));
         }
-        let outcome = match events::parse(payload) {
+        let outcome = match events::parse(&meta, payload) {
             Ok(_) if meta.event == STOP_WAITER_EVENT && meta.unattended() => {
                 Some(HookOutcome::Reply(HookReply::NoDecision))
             }
@@ -691,7 +697,7 @@ impl Engine {
             Ok(parsed) => {
                 let event_name = parsed.common.hook_event_name.clone();
                 let session_id = parsed.common.session_id.clone();
-                let outcome = self.apply_event(&meta, parsed.common, parsed.event);
+                let outcome = self.apply_event(&meta, parsed.provider, parsed.common, parsed.event);
                 self.changed();
                 self.log_event(&event_name, &session_id);
                 outcome
@@ -715,9 +721,33 @@ impl Engine {
         })
     }
 
-    fn apply_event(&mut self, meta: &Meta, common: Common, event: Event) -> Option<HookOutcome> {
+    fn apply_event(
+        &mut self,
+        meta: &Meta,
+        provider: Provider,
+        mut common: Common,
+        event: Event,
+    ) -> Option<HookOutcome> {
         let now = now_ms();
         let session_id = common.session_id;
+        let claude = provider == Provider::Claude;
+        let event = match event {
+            Event::ModelInvocation {
+                prompt,
+                invocation_num,
+            } if invocation_num == Some(0)
+                || self.sessions.get(&session_id).is_none_or(|session| {
+                    session.turn_started_ms.is_none() || session.turn_ended_ms.is_some()
+                }) =>
+            {
+                common.hook_event_name = "UserPromptSubmit".to_string();
+                Event::UserPromptSubmit {
+                    session_title: None,
+                    prompt,
+                }
+            }
+            event => event,
+        };
         if matches!(
             event,
             Event::UserPromptSubmit { .. } | Event::Stop { .. } | Event::SessionEnd { .. }
@@ -727,11 +757,25 @@ impl Engine {
                 if meta.t_ms == 0 { u64::MAX } else { meta.t_ms },
             );
         }
-        self.reconcile_wanted |= !self.sessions.contains_key(&session_id);
+        self.reconcile_wanted |= claude && !self.sessions.contains_key(&session_id);
         let session = self
             .sessions
             .entry(session_id.clone())
-            .or_insert_with(|| Session::new(&session_id, now));
+            .or_insert_with(|| Session {
+                provider,
+                ..Session::new(&session_id, now)
+            });
+        if !claude
+            && session.editor.is_none()
+            && (meta.env("TERM_PROGRAM") == Some("vscode")
+                || meta.env("VSCODE_PID").is_some()
+                || meta.env("VSCODE_IPC_HOOK_CLI").is_some())
+        {
+            session.editor = Some("VS Code".to_string());
+        }
+        if !claude && common.model.is_some() {
+            session.model = common.model;
+        }
         session.limited = false;
         session.last_event_ms = now;
         session.event_count += 1;
@@ -740,7 +784,10 @@ impl Engine {
             && (session.cwd.as_ref() != Some(cwd)
                 || LOCATION_EVENTS.contains(&common.hook_event_name.as_str()))
         {
-            session.set_location(cwd, meta.env("CLAUDE_PROJECT_DIR"));
+            session.set_location(
+                cwd,
+                claude.then(|| meta.env("CLAUDE_PROJECT_DIR")).flatten(),
+            );
         }
         let transcript_changed =
             common.transcript_path.is_some() && common.transcript_path != session.transcript_path;
@@ -752,19 +799,20 @@ impl Engine {
         if common.permission_mode.is_some() {
             session.permission_mode = common.permission_mode.clone();
         }
-        if let Some(entrypoint) = meta.env("CLAUDE_CODE_ENTRYPOINT") {
+        if claude && let Some(entrypoint) = meta.env("CLAUDE_CODE_ENTRYPOINT") {
             session.entrypoint = Some(entrypoint.to_string());
         }
-        if let Some(attended) = meta.env("CLAUDE_CODE_SESSION_ATTENDED") {
+        if claude && let Some(attended) = meta.env("CLAUDE_CODE_SESSION_ATTENDED") {
             session.attended = Some(attended != "0");
         }
-        let pid = meta
-            .env("CLAUDE_PID")
+        let pid = claude
+            .then(|| meta.env("CLAUDE_PID"))
+            .flatten()
             .and_then(|pid| pid.parse::<u32>().ok());
         if let Some(pid) = pid {
             session.set_claude_pid(pid);
         }
-        if session.host.is_none() {
+        if claude && session.host.is_none() {
             session.host = Host::from_env(&meta.env);
         }
         let mut label = redact(&timeline_label(
@@ -954,6 +1002,11 @@ impl Engine {
                 session.last_error = error.as_deref().map(redact);
                 (Some(Input::StopFailed), Followup::Nothing)
             }
+            Event::Interrupt => (Some(Input::Interrupted), Followup::Nothing),
+            Event::ModelInvocation { .. } => (
+                Some(Input::ToolActivity(ToolEvent::Tool)),
+                Followup::Nothing,
+            ),
             Event::SessionEnd { .. } => (Some(Input::SessionEnded), Followup::Nothing),
             Event::Notification { notification_type } => (
                 match notification_type.as_deref() {
@@ -995,7 +1048,10 @@ impl Engine {
         if !tool_step {
             session.add_step(kind, &label, now);
         }
-        if reads_usage && let Some(path) = &session.transcript_path {
+        if claude
+            && reads_usage
+            && let Some(path) = &session.transcript_path
+        {
             self.usage_wanted.insert(session_id.clone(), path.clone());
         }
         self.record(&session_id, &common.hook_event_name, &label, now);
@@ -1291,6 +1347,22 @@ impl Engine {
         Ok(())
     }
 
+    fn acknowledge_finished(&mut self) {
+        let now = now_ms();
+        let mut changed = false;
+        for session in self
+            .sessions
+            .values_mut()
+            .filter(|session| session.is_visible_finished())
+        {
+            session.apply(Input::Acknowledged, now);
+            changed = true;
+        }
+        if changed {
+            self.changed_at(now);
+        }
+    }
+
     pub fn dismiss(&mut self, session_id: &str, now: u64) -> Result<(), String> {
         if self
             .pending
@@ -1341,6 +1413,13 @@ impl Engine {
             .collect();
         let mut watches = Vec::new();
         for entry in listed {
+            if self
+                .sessions
+                .get(&entry.session_id)
+                .is_some_and(|session| session.provider != Provider::Claude)
+            {
+                continue;
+            }
             let session = self
                 .sessions
                 .entry(entry.session_id.clone())
@@ -1404,7 +1483,12 @@ impl Engine {
         for (session_id, pid) in watches {
             self.watch_process(&session_id, pid);
         }
-        for session_id in self.sessions.keys() {
+        for session_id in self
+            .sessions
+            .values()
+            .filter(|session| session.provider == Provider::Claude)
+            .map(|session| &session.session_id)
+        {
             let runtime = self.runtime.entry(session_id.clone()).or_default();
             runtime.missed_listings = if listed_ids.contains(session_id) {
                 0
@@ -1416,7 +1500,8 @@ impl Engine {
             .sessions
             .values()
             .filter(|session| {
-                session.state != SessionState::Ended
+                session.provider == Provider::Claude
+                    && session.state != SessionState::Ended
                     && !listed_ids.contains(&session.session_id)
                     && (!session.limited
                         || self.runtime[&session.session_id].missed_listings
@@ -1490,7 +1575,31 @@ impl Engine {
             ));
             self.apply(session_id, Input::Acknowledged);
         }
-        if self.prune_ended(now) || !stalled.is_empty() || !finished.is_empty() {
+        let inactive: Vec<String> = self
+            .sessions
+            .values()
+            .filter(|session| {
+                session.provider != Provider::Claude
+                    && matches!(
+                        session.state,
+                        SessionState::Starting
+                            | SessionState::Idle
+                            | SessionState::Done
+                            | SessionState::Error
+                            | SessionState::Stalled
+                    )
+                    && now.saturating_sub(session.last_event_ms) >= HOOK_SESSION_IDLE_MS
+            })
+            .map(|session| session.session_id.clone())
+            .collect();
+        for session_id in &inactive {
+            self.apply(session_id, Input::SessionEnded);
+        }
+        if self.prune_ended(now)
+            || !stalled.is_empty()
+            || !finished.is_empty()
+            || !inactive.is_empty()
+        {
             self.changed();
         }
     }
@@ -1618,6 +1727,8 @@ fn timeline_label(event_name: &str, event: &Event, cwd: Option<&str>) -> String 
         Event::UserPromptSubmit { .. } => "Prompt submitted".to_string(),
         Event::PermissionRequest { tool_name, .. } => format!("Permission requested: {tool_name}"),
         Event::Stop { .. } => "Turn finished".to_string(),
+        Event::Interrupt => "Turn interrupted".to_string(),
+        Event::ModelInvocation { .. } => "Model invoked".to_string(),
         Event::StopFailure { error } => described("API error", error, colon),
         Event::PreCompact => "Compacting".to_string(),
         Event::SessionStart { source, .. } => described("Session started", source, parenthesised),

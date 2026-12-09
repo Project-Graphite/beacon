@@ -20,7 +20,7 @@ export function SettingsSection({ label, summary, open, onToggle, error, childre
         aria-expanded={open}
         aria-controls={body}
         onClick={onToggle}
-        className="flex h-11 w-full items-center gap-2 px-4 text-left transition-colors duration-150 ease-settle hover:bg-surface"
+        className="flex min-h-11 w-full items-center gap-2 px-4 py-2 text-left transition-colors duration-150 ease-settle -outline-offset-2 hover:bg-surface"
       >
         <Icon
           name="chevron"
@@ -34,16 +34,14 @@ export function SettingsSection({ label, summary, open, onToggle, error, childre
           {summary}
         </span>
       </button>
-      <div id={body}>
-        <Collapse open={open}>
-          <div className="pb-2.5">{children}</div>
-        </Collapse>
-      </div>
-      {error && (
-        <p role="alert" title={error} className="px-4 pb-2.5 text-secondary text-danger [overflow-wrap:anywhere]">
-          {error}
-        </p>
-      )}
+      <Collapse id={body} open={open}>
+        <div className="pb-3">{children}</div>
+        {error && (
+          <p role="alert" className="px-4 pb-3 text-secondary text-danger [overflow-wrap:anywhere]">
+            {error}
+          </p>
+        )}
+      </Collapse>
     </section>
   );
 }

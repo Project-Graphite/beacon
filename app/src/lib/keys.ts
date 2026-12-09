@@ -1,7 +1,7 @@
 import type { PendingDecision, Session } from '../beacon';
 import { promptPath } from './prompts.ts';
 import { firstRequestOf, keyTarget, requestsOf, stepRequest } from './queue.ts';
-import { canAcknowledge, canSnooze, stepTab } from './sessions.ts';
+import { canAcknowledge, canJump, canSnooze, stepTab } from './sessions.ts';
 
 export type FocusKind = 'text' | 'choice' | 'button' | 'body' | 'other';
 export type RequestKey = 'a' | 'd' | 'm';
@@ -103,7 +103,7 @@ export function decideKey(press: KeyPress, state: KeyState): KeyResult {
     case 's':
       return result(false, selected && canSnooze(selected) ? { type: 'snooze', sessionId: selected.session_id } : null);
     case 'j': {
-      const jumpTarget = selected ? (selected.state !== 'ended' ? selected.session_id : null) : target?.session_id;
+      const jumpTarget = selected ? (canJump(selected) ? selected.session_id : null) : target?.session_id;
       return result(false, jumpTarget ? { type: 'jump', sessionId: jumpTarget } : null);
     }
     case 'x':

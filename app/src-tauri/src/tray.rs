@@ -31,11 +31,11 @@ const SNOOZE_MINUTES: [(u64, &str); 3] = [
 ];
 const VISIBILITIES: [(Visibility, &str, &str); 4] = [
     (Visibility::Always, "always", "Always"),
-    (Visibility::Active, "active", "While Claude is active"),
+    (Visibility::Active, "active", "While sessions are active"),
     (
         Visibility::Attention,
         "attention",
-        "Only when Claude needs you",
+        "Only when a session needs you",
     ),
     (Visibility::Never, "never", "Never"),
 ];
@@ -57,6 +57,7 @@ pub struct Tray {
     state: TrayState,
     tooltip: String,
     snoozed: bool,
+    finished: usize,
 }
 
 fn image(state: TrayState) -> Image<'static> {
@@ -143,7 +144,7 @@ fn entries(app: &AppHandle, title: &str, entries: &[MenuEntry]) -> tauri::Result
     )
 }
 
-fn menu(app: &AppHandle, home: &Path, snoozed: bool) -> tauri::Result<Menu<Wry>> {
+fn menu(app: &AppHandle, home: &Path, snoozed: bool, finished: usize) -> tauri::Result<Menu<Wry>> {
     let settings = positions::ui_settings(home);
     let displays = display_menu(home);
     let mut snooze = SNOOZE_MINUTES
@@ -204,6 +205,12 @@ fn menu(app: &AppHandle, home: &Path, snoozed: bool) -> tauri::Result<Menu<Wry>>
     ];
     let items = [
         plain(app, "open", "Open Beacon", true)?,
+        plain(
+            app,
+            "acknowledge-finished",
+            &format!("Acknowledge finished ({finished})"),
+            finished > 0,
+        )?,
         separator(app)?,
         submenu(app, "Snooze", snooze)?,
         separator(app)?,
@@ -218,7 +225,7 @@ fn menu(app: &AppHandle, home: &Path, snoozed: bool) -> tauri::Result<Menu<Wry>>
 }
 
 pub fn build(app: &AppHandle, home: PathBuf) -> tauri::Result<Tray> {
-    let menu = menu(app, &home, false)?;
+    let menu = menu(app, &home, false, 0)?;
     let menu_home = home.clone();
     let icon = TrayIconBuilder::with_id("beacon")
         .icon(image(TrayState::Quiet))
@@ -243,6 +250,7 @@ pub fn build(app: &AppHandle, home: PathBuf) -> tauri::Result<Tray> {
         state: TrayState::Quiet,
         tooltip: tooltip(None),
         snoozed: false,
+        finished: 0,
     })
 }
 
@@ -313,6 +321,7 @@ fn handle_menu(app: &AppHandle, home: &Path, event: MenuEvent) {
     let id = event.id().as_ref();
     match id {
         "open" => shell::post(app, Action::OpenPanel),
+        "acknowledge-finished" => feed::send(home.to_path_buf(), Request::AcknowledgeFinished),
         "settings" => shell::post(app, Action::OpenSettings),
         "end-snooze" => feed::send(home.to_path_buf(), Request::Unsnooze { session_id: None }),
         "quit" => shell::post(app, Action::Quit),
@@ -379,8 +388,16 @@ impl Tray {
             self.tooltip = tooltip;
         }
         let snoozed = snapshot.is_some_and(|snapshot| snapshot.snoozed_until_ms.is_some());
-        if snoozed != self.snoozed {
+        let finished = snapshot.map_or(0, |snapshot| {
+            snapshot
+                .sessions
+                .iter()
+                .filter(|session| session.is_visible_finished())
+                .count()
+        });
+        if snoozed != self.snoozed || finished != self.finished {
             self.snoozed = snoozed;
+            self.finished = finished;
             self.refresh_menu();
         }
     }
@@ -392,7 +409,12 @@ impl Tray {
     }
 
     pub fn refresh_menu(&self) {
-        let rebuilt = menu(self.icon.app_handle(), &self.home, self.snoozed);
+        let rebuilt = menu(
+            self.icon.app_handle(),
+            &self.home,
+            self.snoozed,
+            self.finished,
+        );
         if let Err(error) = rebuilt.and_then(|menu| self.icon.set_menu(Some(menu))) {
             log_error!("cannot rebuild the tray menu: {error}");
         }
@@ -494,10 +516,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [
                 ("visibility:always", "Always", Some(false)),
-                ("visibility:active", "While Claude is active", Some(true)),
+                ("visibility:active", "While sessions are active", Some(true)),
                 (
                     "visibility:attention",
-                    "Only when Claude needs you",
+                    "Only when a session needs you",
                     Some(false)
                 ),
                 ("visibility:never", "Never", Some(false)),

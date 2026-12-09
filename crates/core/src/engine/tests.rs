@@ -25,6 +25,115 @@ const POST_MODEL_SWITCH: &[u8] =
 const SESSION: &str = "4c2c3535-edec-4bb7-90b7-38049912db27";
 const TOOL_USE_ID: &str = "toolu_01QQmzYEo3yJo3twgzeTbi3n";
 
+#[test]
+fn provider_hooks_track_independent_sessions_across_claude_reconciliation() {
+    let mut f = fixture();
+    let mut send = |provider: &str, event: &str, mut payload: Value| {
+        if provider == "antigravity" {
+            payload["hookEventName"] = event.into();
+            payload["conversationId"] = SESSION.into();
+        } else {
+            payload["hook_event_name"] = event.into();
+            payload["session_id"] = SESSION.into();
+        }
+        let event = format!("{provider}:{event}");
+        assert!(matches!(
+            f.engine.handle_hook(
+                &meta(
+                    &event,
+                    &[
+                        ("CLAUDE_CODE_SESSION_ATTENDED", "0"),
+                        ("TERM_PROGRAM", "vscode")
+                    ]
+                ),
+                payload.to_string().as_bytes()
+            ),
+            HookOutcome::Done
+        ));
+    };
+    send(
+        "codex",
+        "UserPromptSubmit",
+        json!({"model": "gpt-5.6", "prompt": "Check the build"}),
+    );
+    send(
+        "codex",
+        "Stop",
+        json!({"last_assistant_message": "The build passed."}),
+    );
+    send(
+        "antigravity",
+        "PreInvocation",
+        json!({"invocationNum": 1, "modelName": "gemini", "lastUserInput": "Check the panel"}),
+    );
+    send(
+        "antigravity",
+        "PostToolUse",
+        json!({"toolCall": {"id": "tool-1", "name": "run_command", "args": {"CommandLine": "npm run build"}}}),
+    );
+    send("antigravity", "Stop", json!({"fullyIdle": false}));
+    send("copilot", "SessionStart", json!({"source": "new"}));
+    send(
+        "copilot",
+        "UserPromptSubmit",
+        json!({"prompt": "Review the editor"}),
+    );
+    send("copilot", "Stop", json!({"stop_reason": "end_turn"}));
+
+    let codex = format!("codex:{SESSION}");
+    let antigravity = format!("antigravity:{SESSION}");
+    f.engine
+        .reconcile(vec![listed(SESSION, None, "idle")], now_ms());
+    assert_eq!(f.engine.sessions[SESSION].provider, Provider::Claude);
+    assert_eq!(f.engine.sessions[&codex].state, SessionState::Done);
+    assert_eq!(f.engine.sessions[&codex].editor.as_deref(), Some("VS Code"));
+    assert_eq!(
+        f.engine.sessions[&format!("copilot:{SESSION}")].state,
+        SessionState::Done
+    );
+    assert_eq!(
+        f.engine.sessions[&codex].last_message_preview.as_deref(),
+        Some("The build passed.")
+    );
+    assert_eq!(f.engine.sessions[&codex].model.as_deref(), Some("gpt-5.6"));
+    assert_eq!(f.engine.sessions[&antigravity].state, SessionState::Working);
+    assert_eq!(
+        f.engine.sessions[&antigravity].last_prompt.as_deref(),
+        Some("Check the panel")
+    );
+    assert!(f.engine.sessions[&antigravity].turn_started_ms.is_some());
+    assert!(f.engine.sessions[&codex].attended.is_none());
+    assert!(f.engine.usage_wanted.is_empty());
+    assert!(
+        f.engine
+            .queue_prompt(&antigravity, "Another prompt", now_ms())
+            .is_err()
+    );
+
+    for (event, payload) in [
+        (
+            "codex:SessionEnd",
+            json!({"hook_event_name": "SessionEnd", "session_id": SESSION}),
+        ),
+        (
+            "antigravity:Stop",
+            json!({"hookEventName": "Stop", "conversationId": SESSION, "fullyIdle": true}),
+        ),
+    ] {
+        f.engine
+            .handle_hook(&meta(event, &[]), payload.to_string().as_bytes());
+    }
+    assert_eq!(f.engine.sessions[&codex].state, SessionState::Ended);
+    assert_eq!(f.engine.sessions[&antigravity].state, SessionState::Done);
+    f.engine.check_stalls(now_ms() + HOOK_SESSION_IDLE_MS);
+    assert_eq!(f.engine.sessions[&antigravity].state, SessionState::Ended);
+    f.engine.handle_hook(
+        &meta("antigravity:PreInvocation", &[]),
+        json!({"hookEventName": "PreInvocation", "conversationId": SESSION, "invocationNum": 1, "lastUserInput": "Resume"}).to_string().as_bytes(),
+    );
+    assert_eq!(f.engine.sessions[&antigravity].state, SessionState::Working);
+}
+
 struct TempHome(PathBuf);
 
 impl Drop for TempHome {
@@ -1698,6 +1807,42 @@ fn acknowledging_clears_done_error_and_stalled_and_restarts_the_stall_clock() {
     assert_eq!(fixture.state(), SessionState::Working);
     fixture.engine.check_stalls(start + 3 * ten_minutes);
     assert_eq!(fixture.state(), SessionState::Stalled);
+}
+
+#[test]
+fn acknowledging_finished_from_the_overlay_only_clears_visible_completed_turns() {
+    let now = now_ms();
+    let mut fixture = fixture_with(
+        Config::default(),
+        vec![
+            persisted("claude", SessionState::Done, now),
+            Session {
+                provider: Provider::Antigravity,
+                ..persisted("antigravity:finished", SessionState::Done, now)
+            },
+            Session {
+                dismissed: true,
+                ..persisted("hidden", SessionState::Done, now)
+            },
+            persisted("error", SessionState::Error, now),
+            persisted("stalled", SessionState::Stalled, now),
+            persisted("working", SessionState::Working, now),
+        ],
+    );
+    fixture.ask(PERMISSION_REQUEST);
+    assert!(fixture.engine.control(Request::AcknowledgeFinished).ok);
+    for (id, state) in [
+        ("claude", SessionState::Idle),
+        ("antigravity:finished", SessionState::Idle),
+        ("hidden", SessionState::Done),
+        ("error", SessionState::Error),
+        ("stalled", SessionState::Stalled),
+        ("working", SessionState::Working),
+        (SESSION, SessionState::NeedsPermission),
+    ] {
+        assert_eq!(fixture.engine.sessions[id].state, state);
+    }
+    assert_eq!(fixture.engine.snapshot().pending.len(), 1);
 }
 
 #[test]

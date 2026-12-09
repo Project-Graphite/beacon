@@ -1,6 +1,7 @@
 mod diff;
 pub mod doctor;
 pub mod installer;
+pub mod integrations;
 pub mod settings;
 #[cfg(test)]
 mod test_support;

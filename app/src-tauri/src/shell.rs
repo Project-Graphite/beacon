@@ -212,6 +212,9 @@ impl Shell {
             Action::Pill(PillEvent::Dragged) if self.mode().is_some() => self.place(),
             Action::Pill(PillEvent::Dragged) => {}
             Action::Pill(PillEvent::PeekPressed) => self.open(Mode::Sticky, true),
+            Action::Pill(PillEvent::AcknowledgeFinished) => {
+                feed::send(self.feed.home.clone(), Request::AcknowledgeFinished);
+            }
             Action::Pill(PillEvent::Clicked) | Action::TogglePanel => match self.mode() {
                 Some(Mode::Sticky | Mode::Pinned) => self.put_away(),
                 _ => self.open(Mode::Sticky, true),

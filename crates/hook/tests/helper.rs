@@ -212,6 +212,85 @@ fn fixture_replay_through_the_real_helper() {
 }
 
 #[test]
+fn provider_hooks_cross_the_named_pipe_with_observation_only_outputs() {
+    let home = TempHome::new();
+    let core = start_core(&home);
+    let codex = run_helper(
+        &home,
+        "codex:UserPromptSubmit",
+        "{\"hook_event_name\":\"UserPromptSubmit\",\"session_id\":\"shared\",\"prompt\":\"Audit café\"}".as_bytes(),
+    );
+    assert!(codex.stdout.is_empty());
+    let antigravity = run_helper(
+        &home,
+        "antigravity:PreInvocation",
+        br#"{"hookEventName":"PreInvocation","conversationId":"shared","invocationNum":0}"#,
+    );
+    assert_eq!(String::from_utf8(antigravity.stdout).unwrap().trim(), "{}");
+    let copilot = run_helper(
+        &home,
+        "copilot:UserPromptSubmit",
+        br#"{"hook_event_name":"UserPromptSubmit","session_id":"shared","prompt":"Check the editor"}"#,
+    );
+    assert_eq!(String::from_utf8(copilot.stdout).unwrap().trim(), "{}");
+    assert!(
+        run_helper(
+            &home,
+            "agent:fourth-agent:UserPromptSubmit",
+            br#"{"session_id":"shared","prompt":"Check the panel"}"#,
+        )
+        .stdout
+        .is_empty()
+    );
+    let current = wait_for(&home, |snapshot| snapshot.sessions.len() == 4);
+    assert!(current.pending.is_empty());
+    assert!(
+        current
+            .sessions
+            .iter()
+            .all(|session| session.state == SessionState::Working)
+    );
+    let codex = current
+        .sessions
+        .iter()
+        .find(|session| session.session_id == "codex:shared")
+        .unwrap();
+    assert_eq!(codex.last_prompt.as_deref(), Some("Audit café"));
+    assert!(current.sessions.iter().any(|session| {
+        session.session_id == "copilot:shared"
+            && session.last_prompt.as_deref() == Some("Check the editor")
+    }));
+    assert!(current.sessions.iter().any(|session| {
+        session.session_id == "agent:fourth-agent:shared"
+            && session.external_agent() == Some("fourth-agent")
+            && session.last_prompt.as_deref() == Some("Check the panel")
+    }));
+    assert!(
+        current
+            .sessions
+            .iter()
+            .all(|session| session.claude_pid.is_none())
+    );
+    run_helper(
+        &home,
+        "agent:fourth-agent:PermissionRequest",
+        br#"{"session_id":"shared","tool_name":"Bash"}"#,
+    );
+    run_helper(
+        &home,
+        "agent:fourth-agent:Stop",
+        br#"{"session_id":"shared"}"#,
+    );
+    let current = wait_for(&home, |snapshot| {
+        snapshot.sessions.iter().any(|session| {
+            session.session_id == "agent:fourth-agent:shared" && session.state == SessionState::Done
+        })
+    });
+    assert!(current.pending.is_empty());
+    core.shutdown().unwrap();
+}
+
+#[test]
 fn without_a_core_the_helper_exits_silently() {
     let home = TempHome::new();
     for (event, payload) in [

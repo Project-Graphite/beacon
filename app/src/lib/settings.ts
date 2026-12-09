@@ -53,8 +53,8 @@ export const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export const VISIBILITY_CHOICES: Choice<UiSettings['visibility']>[] = [
   { value: 'always', label: 'Always', help: 'Stays on its screen edge all the time.' },
-  { value: 'active', label: 'While Claude is active', help: 'While Claude is working or needs you; hides once every session is idle.' },
-  { value: 'attention', label: 'Only when Claude needs you', help: 'Hidden until a session is waiting on you; with Reveal on hover, resting the pointer on its spot brings it back.' },
+  { value: 'active', label: 'While sessions are active', help: 'Shows while a session is working or needs you. Hides when all sessions are idle.' },
+  { value: 'attention', label: 'Only when a session needs you', help: 'Hidden until a session is waiting on you. Reveal on hover also works here.' },
   { value: 'never', label: 'Never', help: 'Tray icon only: open the panel from the tray icon or the shortcut.' },
 ];
 
@@ -105,7 +105,7 @@ export const ATTENTION_CHOICES: Choice<UiSettings['attention_style']>[] = [
 ];
 
 export const START_CHOICES: Choice<UiSettings['start_mode']>[] = [
-  { value: 'claude', label: 'When Claude is used', help: 'Opens by itself when a Claude session starts.' },
+  { value: 'claude', label: 'When a session starts', help: 'Opens when a connected app starts a session.' },
   { value: 'login', label: 'When I sign in to Windows' },
   { value: 'manual', label: 'Only when I open it' },
 ];

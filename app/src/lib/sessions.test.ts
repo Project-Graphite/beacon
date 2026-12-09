@@ -9,6 +9,7 @@ import {
   groupSessions,
   metaItems,
   needsInput,
+  providerLabel,
   rowLine,
   sessionTabs,
   sessionTitle,
@@ -25,6 +26,7 @@ import {
 
 const session = (fields: Partial<Session>): Session => ({
   session_id: 's',
+  provider: 'claude',
   state: 'idle',
   attention: false,
   overlays: { compacting: false, subagents: 0, background_tasks: 0 },
@@ -64,6 +66,12 @@ const session = (fields: Partial<Session>): Session => ({
 });
 
 const ids = (sessions: Session[]) => sessions.map((each) => each.session_id);
+
+test('provider labels include the editor reported by a monitored session', () => {
+  assert.equal(providerLabel(session({ provider: 'codex', editor: 'VS Code' })), 'Codex · VS Code');
+  assert.equal(providerLabel(session({ provider: 'copilot' })), 'GitHub Copilot');
+  assert.equal(providerLabel(session({ provider: 'claude', editor: 'VS Code' })), 'Claude Code');
+});
 
 test('sessions group as needs you, snoozed, working, idle, newest first, with ended apart', () => {
   const { groups, ended } = groupSessions([
@@ -133,6 +141,7 @@ test('a row line shows tasks, else the running step, else the state, and always 
   assert.deepEqual(row({ state: 'done', tasks_created: 2, tasks_completed: 2 }), { kind: 'tasks', count: '2/2', text: null });
   assert.deepEqual(row({ state: 'working', step_current: step }), { kind: 'step', text: 'Running npm test' });
   assert.deepEqual(row({ state: 'working' }), { kind: 'state', text: 'working', tone: 'muted' });
+  assert.deepEqual(row({ state: 'ended', step_current: step }), { kind: 'state', text: 'ended', tone: 'muted' });
   for (const state of ['needs_permission', 'needs_answer', 'needs_plan_approval', 'needs_mcp_input'] as const) {
     const line = row({ state, tasks_created: 4, tasks_completed: 1, task_current: 'Fix', step_current: step });
     assert.equal(line.kind, 'state');

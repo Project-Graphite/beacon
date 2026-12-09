@@ -26,23 +26,19 @@ export function useViewTransition(
     list.scrollTop = to.depth === 0 ? listScroll.current : 0;
     const shift = list.scrollTop - before;
     const direction = Math.sign(to.depth - from.depth);
-    const timing = { duration: direction === 0 ? 140 : 200, easing: easing('settle') };
+    const timing = { duration: 150, easing: easing('settle') };
     const settle = () => setViews((current) => current.slice(-1));
     const enter = play(
       entering,
-      direction === 0
-        ? [{ opacity: 0 }, { opacity: 1 }]
-        : [{ transform: `translateX(${direction * 100}%)` }, { transform: 'none' }],
+      [{ opacity: 0, transform: `translateX(${direction * 12}px)` }, { opacity: 1, transform: 'none' }],
       { ...timing, fill: 'backwards' },
     );
     const leave = play(
       leaving,
-      direction === 0
-        ? [
-            { opacity: 1, transform: `translateY(${shift}px)` },
-            { opacity: 0, transform: `translateY(${shift}px)` },
-          ]
-        : [{ transform: `translateY(${shift}px)` }, { transform: `translate(${-direction * 100}%, ${shift}px)` }],
+      [
+        { opacity: 1, transform: `translateY(${shift}px)` },
+        { opacity: 0, transform: `translate(${-direction * 12}px, ${shift}px)` },
+      ],
       { ...timing, fill: 'forwards' },
     );
     if (!enter || !leave) {
@@ -50,13 +46,7 @@ export function useViewTransition(
       return;
     }
     let current = true;
-    enter.pause();
-    leave.pause();
-    void fit().then(() => {
-      if (!current) return;
-      enter.play();
-      leave.play();
-    });
+    void fit();
     leave.finished.then(
       () => current && settle(),
       () => {},

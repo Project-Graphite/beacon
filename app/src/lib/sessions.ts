@@ -1,4 +1,4 @@
-import type { Session, SessionState } from '../beacon';
+import type { BuiltInProvider, Session, SessionState } from '../beacon';
 import { formatDuration, formatTokens, shortModel } from './format.ts';
 import { queuedPrompts } from './prompts.ts';
 
@@ -40,7 +40,23 @@ export type RowLine =
 
 export const cardId = (sessionId: string) => `session-${sessionId}`;
 
+export const PROVIDER_LABELS: Record<BuiltInProvider, string> = {
+  claude: 'Claude Code',
+  codex: 'Codex',
+  antigravity: 'Antigravity',
+  copilot: 'GitHub Copilot',
+};
+
+export function providerLabel(session: Session): string {
+  const provider =
+    session.provider === 'external' ? session.session_id.split(':')[1] || 'External agent' : PROVIDER_LABELS[session.provider];
+  return session.provider !== 'claude' && session.editor ? `${provider} · ${session.editor}` : provider;
+}
+
+export const canJump = (session: Session) => session.provider === 'claude' && session.state !== 'ended';
+
 const SESSION_DEFAULTS = {
+  provider: 'claude',
   attention: false,
   cwd: null,
   project: null,
@@ -165,7 +181,9 @@ export function summary(sessions: Session[], queue: QueuePlace | null = null): s
 }
 
 export function rowLine(session: Session): RowLine {
-  if (needsInput(session)) return { kind: 'state', ...statePhrase(session) };
+  if (needsInput(session) || ['idle', 'ended', 'error', 'stalled'].includes(session.state)) {
+    return { kind: 'state', ...statePhrase(session) };
+  }
   if (session.tasks_created > 0) {
     return { kind: 'tasks', count: `${session.tasks_completed}/${session.tasks_created}`, text: session.task_current };
   }

@@ -82,6 +82,7 @@ pub enum PillEvent {
     Entered,
     Hovered,
     Clicked,
+    AcknowledgeFinished,
     ChevronPressed,
     Dragged,
     Moved,
@@ -1237,6 +1238,10 @@ impl Pill {
                     },
                 });
                 Some(None)
+            }
+            WM_MBUTTONDOWN => {
+                self.pressed_since_entry = true;
+                Some(Some(PillEvent::AcknowledgeFinished))
             }
             WM_LBUTTONUP | WM_CAPTURECHANGED => {
                 let press = self.press.take();

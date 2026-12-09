@@ -45,8 +45,12 @@ export interface SessionUsage {
   status: 'ok' | 'no_data' | 'unrecognized';
 }
 
+export type BuiltInProvider = 'claude' | 'codex' | 'antigravity' | 'copilot';
+export type Provider = BuiltInProvider | 'external';
+
 export interface Session {
   session_id: string;
+  provider: Provider;
   state: SessionState;
   attention: boolean;
   overlays: Overlays;
@@ -330,11 +334,17 @@ export const setConfig = ({ stall_minutes, answer_unattended, clear_finished_min
     answerUnattended: answer_unattended,
     clearFinishedMinutes: clear_finished_minutes,
   });
-let lastHooksStatus: HooksStatus | null = null;
-export const hooksStatus = () => invoke<HooksStatus>('hooks_status').then((status) => (lastHooksStatus = status));
-export const cachedHooksStatus = () => lastHooksStatus;
-export const hooksPlan = (action: HooksAction) => invoke<string>('hooks_plan', { action });
-export const hooksApply = (action: HooksAction) => invoke<HooksStatus>('hooks_apply', { action });
+const lastHooksStatus = new Map<BuiltInProvider, HooksStatus>();
+const rememberHooksStatus = (provider: BuiltInProvider) => (status: HooksStatus) => {
+  lastHooksStatus.set(provider, status);
+  return status;
+};
+export const hooksStatus = (provider: BuiltInProvider = 'claude') =>
+  invoke<HooksStatus>('hooks_status', { provider }).then(rememberHooksStatus(provider));
+export const cachedHooksStatus = (provider: BuiltInProvider = 'claude') => lastHooksStatus.get(provider) ?? null;
+export const hooksPlan = (provider: BuiltInProvider, action: HooksAction) => invoke<string>('hooks_plan', { provider, action });
+export const hooksApply = (provider: BuiltInProvider, action: HooksAction) =>
+  invoke<HooksStatus>('hooks_apply', { provider, action }).then(rememberHooksStatus(provider));
 export const setUiSettings = (change: Partial<UiSettings>) =>
   invoke<Partial<UiSettings>>('set_ui_settings', { change }).then(uiSettings);
 export const previewAttention = () =>

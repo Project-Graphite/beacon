@@ -4,7 +4,7 @@ import type { Prompt, Session, SessionState } from '../beacon';
 import { promptPath, promptStatus, queuedPrompts, recentPrompts } from './prompts.ts';
 
 const session = (state: SessionState, entrypoint: string | null = 'cli', prompts: Prompt[] = []) =>
-  ({ session_id: 's', state, entrypoint, prompts }) as Session;
+  ({ session_id: 's', provider: 'claude', state, entrypoint, prompts }) as Session;
 
 const prompt = (id: number, status: Prompt['status'], reason: string | null = null): Prompt => ({
   id,
@@ -48,6 +48,11 @@ test('each path states what will happen', () => {
     'Opens the session in VS Code with the text in its prompt box and on your clipboard. If VS Code says the session is already open, paste it.',
   );
   assert.equal(promptPath(session('done'))?.label, "Copies the text and jumps to the session's window. Paste it there.");
+});
+
+test('monitoring integrations leave prompt delivery to the session app', () => {
+  assert.equal(promptPath({ ...session('working'), provider: 'codex' }), null);
+  assert.equal(promptPath({ ...session('idle'), provider: 'antigravity' }), null);
 });
 
 test('recent prompts list newest first without reordering the source', () => {

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { cachedHooksStatus, hooksApply, hooksPlan, hooksStatus, type HooksAction, type HooksStatus } from '../beacon';
+import { cachedHooksStatus, hooksApply, hooksPlan, hooksStatus, type BuiltInProvider, type HooksAction, type HooksStatus } from '../beacon';
 import { errorText } from '../lib/format.ts';
+import { PROVIDER_LABELS } from '../lib/sessions.ts';
 import { HOOKS_STATES, hooksButtons, splitPlan } from '../lib/settings.ts';
 import { DiffBlock } from './DiffBlock';
 import { FilledButton } from './FilledButton';
@@ -9,14 +10,15 @@ import { SettingsRow } from './SettingsRow';
 import { SettingsSection } from './SettingsSection';
 
 interface HooksSectionProps {
+  provider: BuiltInProvider;
   open: boolean;
   onToggle: () => void;
 }
 
-export function HooksSection({ open, onToggle }: HooksSectionProps) {
-  const [status, setStatus] = useState<HooksStatus | null>(cachedHooksStatus);
+export function HooksSection({ provider, open, onToggle }: HooksSectionProps) {
+  const [status, setStatus] = useState<HooksStatus | null>(() => cachedHooksStatus(provider));
   const [plan, setPlan] = useState<{ action: HooksAction; text: string } | null>(null);
-  const [applied, setApplied] = useState(false);
+  const [applied, setApplied] = useState<HooksAction | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,14 +29,14 @@ export function HooksSection({ open, onToggle }: HooksSectionProps) {
   };
 
   useEffect(() => {
-    attempt(hooksStatus(), setStatus);
-  }, []);
+    attempt(hooksStatus(provider), setStatus);
+  }, [provider]);
 
   const shownPlan = plan && splitPlan(plan.text);
 
   return (
     <SettingsSection
-      label="Claude Code hooks"
+      label={PROVIDER_LABELS[provider]}
       summary={status ? HOOKS_STATES[status.state].label : ''}
       open={open}
       onToggle={onToggle}
@@ -56,8 +58,8 @@ export function HooksSection({ open, onToggle }: HooksSectionProps) {
                       compact
                       disabled={busy}
                       onClick={() =>
-                        attempt(hooksPlan(action), (text) => {
-                          setApplied(false);
+                        attempt(hooksPlan(provider, action), (text) => {
+                          setApplied(null);
                           setPlan({ action, text });
                         })
                       }
@@ -97,10 +99,10 @@ export function HooksSection({ open, onToggle }: HooksSectionProps) {
                   autoFocus
                   disabled={busy}
                   onClick={() =>
-                    attempt(hooksApply(plan.action), (next) => {
+                    attempt(hooksApply(provider, plan.action), (next) => {
                       setStatus(next);
                       setPlan(null);
-                      setApplied(true);
+                      setApplied(plan.action);
                     })
                   }
                 >
@@ -113,7 +115,13 @@ export function HooksSection({ open, onToggle }: HooksSectionProps) {
             </div>
           )}
           {applied && (
-            <p className="px-4 pb-2 text-secondary text-muted">Running Claude sessions pick up the change by themselves</p>
+            <p role="status" className="px-4 pb-2 text-secondary text-muted">
+              {applied === 'uninstall'
+                ? 'Beacon hooks removed.'
+                : provider === 'claude'
+                  ? 'Running Claude Code sessions pick up the change automatically.'
+                  : `Open a new ${PROVIDER_LABELS[provider]} session to start monitoring.`}
+            </p>
           )}
         </>
       )}
