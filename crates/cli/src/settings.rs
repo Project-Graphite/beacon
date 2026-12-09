@@ -15,14 +15,13 @@ pub enum Shape {
     Rewake(u64),
 }
 
-pub const HANDLERS: [(&str, &str, Shape); 23] = [
+pub const HANDLERS: [(&str, &str, Shape); 22] = [
     ("SessionStart", "SessionStart", Shape::Async),
     ("UserPromptSubmit", "UserPromptSubmit", Shape::Async),
     ("PreToolUse", "PreToolUse", Shape::Async),
     ("PostToolUse", "PostToolUse", Shape::Async),
     ("PostToolUseFailure", "PostToolUseFailure", Shape::Async),
     ("PostToolBatch", "PostToolBatch", Shape::Async),
-    ("PermissionDenied", "PermissionDenied", Shape::Async),
     ("Notification", "Notification", Shape::Async),
     ("SubagentStart", "SubagentStart", Shape::Async),
     ("SubagentStop", "SubagentStop", Shape::Async),
@@ -401,6 +400,7 @@ mod tests {
         );
         let registered: Vec<&str> = HANDLERS.iter().map(|(event, ..)| *event).collect();
         for never in [
+            "PermissionDenied",
             "WorktreeCreate",
             "WorktreeRemove",
             "PreModelSwitch",
@@ -412,6 +412,38 @@ mod tests {
     }
 
     const HELPER: &str = r"C:\b\beacon-hook.exe";
+
+    #[test]
+    fn the_state_changing_events_stay_registered_and_the_label_only_one_is_gone() {
+        let registered: Vec<&str> = HANDLERS.iter().map(|(event, ..)| *event).collect();
+        for state_changing in ["PostCompact", "PostModelSwitch", "ElicitationResult"] {
+            assert!(registered.contains(&state_changing), "{state_changing}");
+        }
+        assert!(!registered.contains(&"PermissionDenied"));
+    }
+
+    #[test]
+    fn a_leftover_handler_for_a_dropped_event_is_a_problem_until_reinstalled() {
+        let mut settings = Map::new();
+        add_beacon(&mut settings, HELPER).unwrap();
+        settings["hooks"].as_object_mut().unwrap().insert(
+            "PermissionDenied".to_string(),
+            json!([{"hooks": [beacon_handler("PermissionDenied", Shape::Async, HELPER)]}]),
+        );
+        assert_eq!(
+            registration_problems(&settings, HELPER),
+            ["PermissionDenied has a Beacon handler but is not a Beacon event"]
+        );
+        strip_beacon(&mut settings, |_| true);
+        add_beacon(&mut settings, HELPER).unwrap();
+        assert!(registration_problems(&settings, HELPER).is_empty());
+        assert!(
+            !settings["hooks"]
+                .as_object()
+                .unwrap()
+                .contains_key("PermissionDenied")
+        );
+    }
 
     #[test]
     fn a_matcher_that_narrows_the_event_is_a_problem() {

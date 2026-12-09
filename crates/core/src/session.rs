@@ -1,4 +1,6 @@
+use crate::accounts;
 use crate::focus::Host;
+use crate::history::Tally;
 use crate::platform::process_created;
 use crate::preview::one_line;
 use crate::progress::{CurrentStep, Step, Task};
@@ -49,6 +51,8 @@ pub struct Session {
     pub branch: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transcript_path: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entrypoint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -117,6 +121,8 @@ pub struct Session {
     pub display_title: String,
     #[serde(default, skip_serializing_if = "is_false")]
     pub can_wake: bool,
+    #[serde(default)]
+    pub tally: Tally,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -163,6 +169,13 @@ impl Session {
         !self.dismissed && self.state == SessionState::Done
     }
 
+    pub fn set_transcript(&mut self, transcript: String) {
+        self.account = (self.provider == Provider::Claude)
+            .then(|| accounts::name_from_transcript(&transcript))
+            .flatten();
+        self.transcript_path = Some(transcript);
+    }
+
     pub fn external_agent(&self) -> Option<&str> {
         if self.provider != Provider::External {
             return None;
@@ -184,6 +197,7 @@ impl Session {
             project: None,
             branch: None,
             transcript_path: None,
+            account: None,
             entrypoint: None,
             claude_pid: None,
             claude_pid_created: None,
@@ -220,11 +234,13 @@ impl Session {
             last_prompt: None,
             display_title: String::new(),
             can_wake: false,
+            tally: Tally::start(now_ms),
         }
     }
 
     pub fn apply(&mut self, input: Input, now_ms: u64) {
         let before = self.state;
+        self.tally.advance(before, now_ms);
         self.state = transition(self.state, input);
         self.overlays = overlays_after(self.overlays, input);
         self.fail_queued_prompts();
@@ -677,5 +693,20 @@ mod tests {
         assert_eq!(session.project.as_deref(), Some("project"));
         session.set_location(r"C:\nowhere\sub", None);
         assert_eq!(session.project.as_deref(), Some("sub"));
+    }
+
+    #[test]
+    fn a_claude_transcript_names_its_account_and_other_providers_have_none() {
+        let transcript = r"C:\Users\x\.claude-profiles\Personal\projects\p\s1.jsonl";
+        let mut session = Session::new("s1", 0);
+        session.set_transcript(transcript.to_string());
+        assert_eq!(session.account.as_deref(), Some("Personal"));
+        assert_eq!(session.transcript_path.as_deref(), Some(transcript));
+        session.set_transcript(r"C:\Users\x\.claude\projects\p\s1.jsonl".to_string());
+        assert_eq!(session.account.as_deref(), Some("Default"));
+        let mut codex = Session::new("s2", 0);
+        codex.provider = Provider::Codex;
+        codex.set_transcript(transcript.to_string());
+        assert_eq!(codex.account, None);
     }
 }

@@ -11,6 +11,7 @@ use crate::positions::{
 };
 use crate::raster::render_tray;
 use crate::shell::{self, Action};
+use crate::usage_limits::{UsageLevel, tint};
 use beacon_core::{Request, Snapshot};
 use std::path::{Path, PathBuf};
 use tauri::image::Image;
@@ -55,15 +56,16 @@ pub struct Tray {
     icon: TrayIcon,
     home: PathBuf,
     state: TrayState,
+    tint: Option<UsageLevel>,
     tooltip: String,
     snoozed: bool,
     finished: usize,
 }
 
-fn image(state: TrayState) -> Image<'static> {
+fn image(state: TrayState, tint: Option<UsageLevel>) -> Image<'static> {
     let size = tray_icon_size();
     Image::new_owned(
-        render_tray(state, size, theme::taskbar()).straight_rgba(),
+        render_tray(state, tint, size, theme::taskbar()).straight_rgba(),
         size as u32,
         size as u32,
     )
@@ -228,7 +230,7 @@ pub fn build(app: &AppHandle, home: PathBuf) -> tauri::Result<Tray> {
     let menu = menu(app, &home, false, 0)?;
     let menu_home = home.clone();
     let icon = TrayIconBuilder::with_id("beacon")
-        .icon(image(TrayState::Quiet))
+        .icon(image(TrayState::Quiet, None))
         .tooltip(tooltip(None))
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -248,6 +250,7 @@ pub fn build(app: &AppHandle, home: PathBuf) -> tauri::Result<Tray> {
         icon,
         home,
         state: TrayState::Quiet,
+        tint: None,
         tooltip: tooltip(None),
         snoozed: false,
         finished: 0,
@@ -373,12 +376,12 @@ fn handle_menu(app: &AppHandle, home: &Path, event: MenuEvent) {
 impl Tray {
     pub fn show(&mut self, snapshot: Option<&Snapshot>) {
         let state = tray_state(snapshot);
-        if state != self.state {
-            let redraw = std::mem::discriminant(&state) != std::mem::discriminant(&self.state);
-            self.state = state;
-            if redraw {
-                self.retheme();
-            }
+        let usage_tint = tint(snapshot.and_then(|snapshot| snapshot.account_usage.as_ref()));
+        let redraw = std::mem::discriminant(&state) != std::mem::discriminant(&self.state)
+            || usage_tint != self.tint;
+        (self.state, self.tint) = (state, usage_tint);
+        if redraw {
+            self.retheme();
         }
         let tooltip = tooltip(snapshot);
         if tooltip != self.tooltip {
@@ -403,7 +406,7 @@ impl Tray {
     }
 
     pub fn retheme(&self) {
-        if let Err(error) = self.icon.set_icon(Some(image(self.state))) {
+        if let Err(error) = self.icon.set_icon(Some(image(self.state, self.tint))) {
             log_error!("cannot update the tray icon: {error}");
         }
     }

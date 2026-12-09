@@ -1,10 +1,16 @@
 import { version } from '../package.json';
 import type { Session } from '../src/beacon';
 import { promptPath } from '../src/lib/prompts.ts';
-import { detail, ended, hooks, overlay, snapshot, ui } from './fixture';
+import { detail, ended, history, hooks, overlay, snapshot, ui } from './fixture';
 import { emit, listen } from './tauri-event';
 
 const settings = { ...ui };
+let away = { enabled: false, service: 'ntfy', url: '', has_token: false, idle_minutes: 5 };
+let alerts = [
+  { t_ms: Date.now() - 4 * 60_000, kind: 'permission', session_id: snapshot.sessions[0].session_id, session: 'beacon', what: 'needs permission', detail: 'Bash: npm test' },
+  { t_ms: Date.now() - 52 * 60_000, kind: 'usage', session_id: null, session: 'Claude usage', what: '5-hour usage at 82%', detail: 'Approaching the limit' },
+  { t_ms: Date.now() - 3 * 3_600_000, kind: 'done', session_id: 'gone', session: 'docs', what: 'finished', detail: '' },
+];
 
 Object.assign(window, { __beaconPreview: { emit, listen, snapshot } });
 
@@ -16,11 +22,34 @@ function update(sessionId: string, change: (session: (typeof snapshot.sessions)[
 const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
   get_detail: ({ sessionId }) => detail(String(sessionId)),
   get_ended: () => ended,
+  get_history: () => history,
+  show_transcript: () => undefined,
   hooks_status: () => hooks,
   hooks_plan: () => 'No change to the settings file.',
   hooks_apply: () => hooks,
+  accounts_status: () => [
+    {
+      name: 'Default',
+      config_dir: 'C:\\Users\\you\\.claude',
+      custom: false,
+      settings_path: 'C:\\Users\\you\\.claude\\settings.json',
+      shared_with: null,
+      usage: null,
+    },
+  ],
   app_info: () => ({ version, home: 'C:\\Users\\you\\AppData\\Local\\Beacon' }),
   get_overlay: () => overlay,
+  get_alerts: () => alerts,
+  clear_alerts: () => {
+    alerts = [];
+    emit('beacon://alerts', alerts);
+  },
+  get_away: () => away,
+  set_away: ({ change }) => {
+    const { token, ...rest } = change as { token?: string };
+    return (away = { ...away, ...rest, has_token: token === undefined ? away.has_token : token !== '' });
+  },
+  test_away: () => new Promise((done) => window.setTimeout(done, 600)),
   set_ui_settings: ({ change }) => Object.assign(settings, change),
   set_panel_height: ({ height }) => (window.frameElement as HTMLElement | null)?.style.setProperty('height', `${height}px`),
   dismiss: ({ sessionId }) => update(String(sessionId), () => ({ dismissed: true })),

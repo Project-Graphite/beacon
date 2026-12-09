@@ -2,8 +2,10 @@ use crate::feed::{self, Feed};
 use crate::geometry::Rect;
 use crate::platform::pill;
 use crate::shell::{self, Action};
+use beacon_core::history::HistoryEntry;
 use beacon_core::{Decision, Reply, Request, Session, SessionDetail};
-use std::path::PathBuf;
+use std::os::windows::process::CommandExt;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use tauri::{AppHandle, State, WebviewUrl, WebviewWindow, WebviewWindowBuilder};
 
@@ -56,6 +58,35 @@ pub async fn get_ended(feed: State<'_, Arc<Feed>>) -> Result<Vec<Session>, Strin
         .await?
         .ended
         .ok_or_else(|| "the Beacon core sent no ended sessions".to_string())
+}
+
+#[tauri::command]
+pub async fn get_history(
+    feed: State<'_, Arc<Feed>>,
+    limit: usize,
+) -> Result<Vec<HistoryEntry>, String> {
+    ask(feed.home.clone(), Request::History { limit })
+        .await?
+        .history
+        .ok_or_else(|| "the Beacon core sent no history".to_string())
+}
+
+#[tauri::command]
+pub async fn show_transcript(feed: State<'_, Arc<Feed>>, path: String) -> Result<(), String> {
+    let known = ask(feed.home.clone(), Request::History { limit: usize::MAX })
+        .await?
+        .history
+        .unwrap_or_default()
+        .iter()
+        .any(|entry| entry.transcript_path.as_deref() == Some(path.as_str()));
+    if !known || !Path::new(&path).is_file() {
+        return Err("that transcript is no longer available".to_string());
+    }
+    std::process::Command::new("explorer.exe")
+        .raw_arg(format!("/select,\"{path}\""))
+        .spawn()
+        .map(drop)
+        .map_err(|error| format!("cannot open the transcript folder: {error}"))
 }
 
 #[tauri::command]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-transcript"
+description = "Enables the show_transcript command without any pre-configured scope."
+commands.allow = ["show_transcript"]
+
+[[permission]]
+identifier = "deny-show-transcript"
+description = "Denies the show_transcript command without any pre-configured scope."
+commands.deny = ["show_transcript"]

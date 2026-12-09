@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-away"
+description = "Enables the set_away command without any pre-configured scope."
+commands.allow = ["set_away"]
+
+[[permission]]
+identifier = "deny-set-away"
+description = "Denies the set_away command without any pre-configured scope."
+commands.deny = ["set_away"]

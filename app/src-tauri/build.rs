@@ -3,6 +3,8 @@ fn main() {
         tauri_build::AppManifest::new().commands(&[
             "get_detail",
             "get_ended",
+            "get_history",
+            "show_transcript",
             "acknowledge",
             "dismiss",
             "undismiss",
@@ -20,6 +22,10 @@ fn main() {
             "hooks_status",
             "hooks_plan",
             "hooks_apply",
+            "accounts_status",
+            "add_account",
+            "remove_account",
+            "probe_account_usage",
             "set_ui_settings",
             "set_hotkey_paused",
             "preview_attention",
@@ -31,6 +37,11 @@ fn main() {
             "set_display_avoided",
             "set_overlay_position",
             "quit_app",
+            "get_away",
+            "set_away",
+            "test_away",
+            "get_alerts",
+            "clear_alerts",
         ]),
     ))
     .expect("the Tauri build script failed");

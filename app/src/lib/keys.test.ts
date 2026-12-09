@@ -48,6 +48,8 @@ const state = (fields: Partial<KeyState> = {}): KeyState => ({
   chosenRequestId: null,
   settingsOpen: false,
   opening: false,
+  filtering: false,
+  snoozedUntil: null,
   tabs: [],
   ...fields,
 });
@@ -55,6 +57,7 @@ const state = (fields: Partial<KeyState> = {}): KeyState => ({
 const press = (key: string, fields: Partial<KeyPress> = {}): KeyPress => ({
   key,
   shift: false,
+  ctrl: false,
   modified: false,
   repeat: false,
   focus: 'body',
@@ -152,7 +155,7 @@ test('Caps Lock and Shift do not change what a letter does', () => {
   assert.deepEqual(decideKey(press('A'), quiet).action, { type: 'acknowledge', sessionId: 'b' });
   assert.deepEqual(decideKey(press('J'), quiet).action, { type: 'jump', sessionId: 'b' });
   assert.deepEqual(decideKey(press('X'), quiet).action, { type: 'hide', sessionId: 'b' });
-  assert.deepEqual(decideKey(press('S'), state({ selectedId: 'a', queue: [] })).action, { type: 'snooze', sessionId: 'a' });
+  assert.deepEqual(decideKey(press('S'), state({ selectedId: 'a', queue: [] })).action, { type: 'snooze', sessionId: 'a', minutes: 5 });
   assert.deepEqual(decideKey(press('TAB'), state()).action, { type: 'select', sessionId: 'a', requestId: 2 });
 });
 
@@ -216,7 +219,7 @@ test('a, s, j, x and / act on the selected session in the list', () => {
   const quiet = state({ queue: [] });
   assert.deepEqual(decideKey(press('a'), { ...quiet, selectedId: 'b' }).action, { type: 'acknowledge', sessionId: 'b' });
   assert.equal(decideKey(press('a'), { ...quiet, selectedId: 'c' }).action, null);
-  assert.deepEqual(decideKey(press('s'), { ...quiet, selectedId: 'a' }).action, { type: 'snooze', sessionId: 'a' });
+  assert.deepEqual(decideKey(press('s'), { ...quiet, selectedId: 'a' }).action, { type: 'snooze', sessionId: 'a', minutes: 5 });
   assert.equal(decideKey(press('s'), { ...quiet, selectedId: 'b' }).action, null);
   assert.deepEqual(decideKey(press('j'), { ...quiet, selectedId: 'c' }).action, { type: 'jump', sessionId: 'c' });
   assert.deepEqual(decideKey(press('x'), { ...quiet, selectedId: 'c' }).action, { type: 'hide', sessionId: 'c' });
@@ -254,4 +257,35 @@ test('Escape in the list closes the panel, or cancels a session that is still op
   assert.deepEqual(decideKey(press('Escape'), state({ opening: true })).action, { type: 'back' });
   assert.equal(decideKey(press('ArrowLeft'), state()).action, null);
   assert.equal(decideKey(press(']'), state()).action, null);
+});
+
+test('Shift+S snoozes for an hour, and s clears a snooze that is already running', () => {
+  const quiet = state({ queue: [], selectedId: 'a' });
+  assert.deepEqual(decideKey(press('s', { shift: true }), quiet).action, { type: 'snooze', sessionId: 'a', minutes: 60 });
+  const snoozed = session('e', 'needs_permission', { attention: true, snoozed_until_ms: 5 });
+  const own = state({ queue: [], visible: [snoozed], selectedId: 'e', snoozedUntil: 9 });
+  assert.deepEqual(decideKey(press('s'), own).action, { type: 'unsnooze', sessionId: 'e' });
+  const global = session('f', 'needs_permission', { attention: true });
+  assert.deepEqual(decideKey(press('s'), { ...own, visible: [global], selectedId: 'f' }).action, { type: 'unsnooze', sessionId: null });
+});
+
+test('Ctrl+F and an unbound character in the list open the filter', () => {
+  assert.deepEqual(decideKey(press('f', { ctrl: true, modified: true }), state()), { prevent: true, action: { type: 'filter', text: '' } });
+  assert.deepEqual(decideKey(press('f', { ctrl: true, modified: true, focus: 'text' }), state()).action, { type: 'filter', text: '' });
+  assert.equal(decideKey(press('f', { ctrl: true, modified: true }), state({ openSession: done })).action, null);
+  assert.equal(decideKey(press('f', { ctrl: true, modified: true }), state({ settingsOpen: true })).action, null);
+  assert.deepEqual(decideKey(press('q'), state()), { prevent: true, action: { type: 'filter', text: 'q' } });
+  assert.deepEqual(decideKey(press('Q', { shift: true }), state()).action, { type: 'filter', text: 'Q' });
+  assert.deepEqual(decideKey(press('7', { focus: 'button' }), state()).action, { type: 'filter', text: '7' });
+  assert.equal(decideKey(press('q'), state({ openSession: done })).action, null);
+  assert.equal(decideKey(press('q', { focus: 'text' }), state()).action, null);
+  assert.equal(decideKey(press('q', { focus: 'choice' }), state()).action, null);
+  assert.equal(decideKey(press(' '), state()).action, null);
+  assert.equal(decideKey(press('q', { modified: true }), state()).action, null);
+});
+
+test('Escape clears an active filter before it closes the panel', () => {
+  assert.deepEqual(decideKey(press('Escape'), state({ filtering: true })).action, { type: 'clear-filter' });
+  assert.deepEqual(decideKey(press('Escape'), state({ filtering: true, openSession: done })).action, { type: 'back' });
+  assert.deepEqual(decideKey(press('Escape'), state()).action, { type: 'close-panel' });
 });

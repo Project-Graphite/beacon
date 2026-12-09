@@ -1,5 +1,5 @@
 use crate::lister::run_claude;
-use crate::log::utc_timestamp;
+use crate::log::{now_ms, utc_timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
@@ -45,11 +45,18 @@ pub trait UsageProber: Send {
     fn probe(&self) -> ProbeFuture<'_>;
 }
 
-pub struct ClaudeUsageProber;
+#[derive(Default)]
+pub struct ClaudeUsageProber {
+    pub config_dir: Option<PathBuf>,
+}
 
 impl UsageProber for ClaudeUsageProber {
     fn probe(&self) -> ProbeFuture<'_> {
-        Box::pin(run_claude(&PROBE_ARGS, PROBE_TIMEOUT))
+        Box::pin(run_claude(
+            &PROBE_ARGS,
+            PROBE_TIMEOUT,
+            self.config_dir.as_deref(),
+        ))
     }
 }
 
@@ -58,6 +65,25 @@ pub struct AccountSources {
     pub claude_json: Option<PathBuf>,
     pub prober: Option<Box<dyn UsageProber>>,
     pub projects_dir: Option<PathBuf>,
+    pub discover_accounts: bool,
+}
+
+pub fn usage_from_probe(output: io::Result<Vec<u8>>) -> io::Result<AccountUsage> {
+    output.and_then(|stdout| {
+        parse_probe(&stdout, now_ms()).ok_or_else(|| {
+            io::Error::other("the probe output had no rate_limit_event with unifiedWindows")
+        })
+    })
+}
+
+pub async fn probe_usage(config_dir: &Path) -> io::Result<AccountUsage> {
+    usage_from_probe(
+        ClaudeUsageProber {
+            config_dir: Some(config_dir.to_path_buf()),
+        }
+        .probe()
+        .await,
+    )
 }
 
 pub fn claude_json_path() -> Option<PathBuf> {

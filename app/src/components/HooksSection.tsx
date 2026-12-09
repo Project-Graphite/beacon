@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { cachedHooksStatus, hooksApply, hooksPlan, hooksStatus, type BuiltInProvider, type HooksAction, type HooksStatus } from '../beacon';
 import { errorText } from '../lib/format.ts';
 import { PROVIDER_LABELS } from '../lib/sessions.ts';
@@ -11,12 +11,15 @@ import { SettingsSection } from './SettingsSection';
 
 interface HooksSectionProps {
   provider: BuiltInProvider;
+  account?: string;
+  label?: string;
+  children?: ReactNode;
   open: boolean;
   onToggle: () => void;
 }
 
-export function HooksSection({ provider, open, onToggle }: HooksSectionProps) {
-  const [status, setStatus] = useState<HooksStatus | null>(() => cachedHooksStatus(provider));
+export function HooksSection({ provider, account, label, children, open, onToggle }: HooksSectionProps) {
+  const [status, setStatus] = useState<HooksStatus | null>(() => cachedHooksStatus(provider, account));
   const [plan, setPlan] = useState<{ action: HooksAction; text: string } | null>(null);
   const [applied, setApplied] = useState<HooksAction | null>(null);
   const [busy, setBusy] = useState(false);
@@ -29,19 +32,20 @@ export function HooksSection({ provider, open, onToggle }: HooksSectionProps) {
   };
 
   useEffect(() => {
-    attempt(hooksStatus(provider), setStatus);
-  }, [provider]);
+    attempt(hooksStatus(provider, account), setStatus);
+  }, [provider, account]);
 
   const shownPlan = plan && splitPlan(plan.text);
 
   return (
     <SettingsSection
-      label={PROVIDER_LABELS[provider]}
+      label={label ?? PROVIDER_LABELS[provider]}
       summary={status ? HOOKS_STATES[status.state].label : ''}
       open={open}
       onToggle={onToggle}
       error={error}
     >
+      {children}
       {status && (
         <>
           <SettingsRow label="Status" help={status.settings_path}>
@@ -58,7 +62,7 @@ export function HooksSection({ provider, open, onToggle }: HooksSectionProps) {
                       compact
                       disabled={busy}
                       onClick={() =>
-                        attempt(hooksPlan(provider, action), (text) => {
+                        attempt(hooksPlan(provider, action, account), (text) => {
                           setApplied(null);
                           setPlan({ action, text });
                         })
@@ -99,7 +103,7 @@ export function HooksSection({ provider, open, onToggle }: HooksSectionProps) {
                   autoFocus
                   disabled={busy}
                   onClick={() =>
-                    attempt(hooksApply(provider, plan.action), (next) => {
+                    attempt(hooksApply(provider, plan.action, account), (next) => {
                       setStatus(next);
                       setPlan(null);
                       setApplied(plan.action);

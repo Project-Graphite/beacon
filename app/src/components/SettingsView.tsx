@@ -46,21 +46,20 @@ import {
   STYLE_CHOICES,
   VISIBILITY_CHOICES,
 } from '../lib/settings.ts';
+import { AwaySection } from './AwaySection';
+import { AccountsSection } from './AccountsSection';
 import { HooksSection } from './HooksSection';
 import { OutlineButton } from './OutlineButton';
 import { SegmentedControl } from './SegmentedControl';
 import { Select } from './Select';
-import { SettingsRow } from './SettingsRow';
+import { FIELD, SettingsRow } from './SettingsRow';
 import { SettingsSection } from './SettingsSection';
 import { ShortcutRecorder } from './ShortcutRecorder';
 import { Slider } from './Slider';
 import { Switch } from './Switch';
 import { TextButton } from './TextButton';
 
-export type SettingsPart = 'overlay' | 'attention' | 'startup' | 'behaviour' | 'hooks' | 'about' | BuiltInProvider;
-
-const FIELD =
-  'h-7 rounded-field border border-line bg-raised px-2.5 text-secondary text-ink shadow-card transition-colors duration-150 ease-settle placeholder:text-faint disabled:opacity-45';
+export type SettingsPart = 'overlay' | 'attention' | 'away' | 'startup' | 'behaviour' | 'hooks' | 'accounts' | 'about' | BuiltInProvider;
 
 interface SettingsViewProps {
   config: LiveConfig | null;
@@ -317,6 +316,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
       </SettingsSection>
+      <AwaySection open={openParts.includes('away')} onToggle={() => onToggle('away')} />
       <SettingsSection label="Startup" summary={startupSummary(ui)} {...section('startup')}>
         <SettingsRow label="Start Beacon" help="When Beacon starts by itself.">
           {(field) => (
@@ -405,6 +405,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
       </SettingsSection>
+      <AccountsSection open={openParts.includes('accounts')} onToggle={() => onToggle('accounts')} />
       <SettingsSection label="Session integrations" summary="Claude Code, Codex, Antigravity, Copilot" {...section('hooks')}>
         <div className="mx-3 rounded-field border border-line-soft">
           {(Object.keys(PROVIDER_LABELS) as BuiltInProvider[]).map((provider) => (

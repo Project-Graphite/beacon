@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../beacon';
 import {
+  bulkActions,
   canAcknowledge,
   canSnooze,
   crossedOff,
@@ -14,6 +15,7 @@ import {
   rowLine,
   sessionTabs,
   sessionTitle,
+  snoozeUntil,
   statePhrase,
   stepTab,
   summary,
@@ -372,4 +374,22 @@ test('a session sent without its empty fields gets them back as null, false or e
     expected,
   );
   assert.equal(withDefaults({ ...expected, alerting: true, cwd: 'C:\\work' }).cwd, 'C:\\work');
+});
+
+test('a session is snoozed only while it waits for input, has attention and is not alerting', () => {
+  const waiting = { state: 'needs_permission', attention: true, alerting: false } as const;
+  assert.equal(snoozeUntil(session({ ...waiting, snoozed_until_ms: 7 }), 9), 7);
+  assert.equal(snoozeUntil(session({ ...waiting }), 9), 9);
+  assert.equal(snoozeUntil(session({ ...waiting }), null), null);
+  assert.equal(snoozeUntil(session({ ...waiting, alerting: true, snoozed_until_ms: 7 }), 9), null);
+  assert.equal(snoozeUntil(session({ state: 'working', attention: true, snoozed_until_ms: 7 }), 9), null);
+});
+
+test('bulk actions need at least two sessions and skip sessions with a request waiting', () => {
+  const finished = (id: string, state: Session['state'] = 'done') => session({ session_id: id, state });
+  const sessions = [finished('a'), finished('b'), finished('c', 'error'), finished('d', 'idle'), finished('e', 'ended')];
+  assert.deepEqual(bulkActions(sessions, new Set()), { acknowledge: ['a', 'b', 'c'], hide: ['a', 'b', 'e'] });
+  assert.deepEqual(bulkActions(sessions, new Set(['b'])), { acknowledge: ['a', 'b', 'c'], hide: ['a', 'e'] });
+  assert.deepEqual(bulkActions(sessions.slice(0, 1), new Set()), { acknowledge: [], hide: [] });
+  assert.deepEqual(bulkActions([finished('d', 'idle'), finished('w', 'working')], new Set()), { acknowledge: [], hide: [] });
 });

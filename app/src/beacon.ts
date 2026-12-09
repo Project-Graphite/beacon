@@ -58,6 +58,7 @@ export interface Session {
   project: string | null;
   branch: string | null;
   transcript_path: string | null;
+  account?: string | null;
   entrypoint: string | null;
   claude_pid: number | null;
   attended: boolean | null;
@@ -197,6 +198,24 @@ export interface TimelineEntry {
   label: string;
 }
 
+export interface HistoryEntry {
+  session_id: string;
+  provider: Provider;
+  title: string;
+  account?: string | null;
+  project?: string | null;
+  cwd?: string | null;
+  branch?: string | null;
+  started_ms: number;
+  ended_ms: number;
+  working_ms: number;
+  waiting_ms: number;
+  tokens: number;
+  cost_usd?: number | null;
+  last_message?: string | null;
+  transcript_path?: string | null;
+}
+
 export interface SessionDetail {
   session_id: string;
   timeline: TimelineEntry[];
@@ -226,6 +245,15 @@ export interface Opened {
 export type HooksState = 'installed' | 'not_installed' | 'needs_repair';
 
 export type HooksAction = 'install' | 'uninstall';
+
+export interface AccountView {
+  name: string;
+  config_dir: string;
+  custom: boolean;
+  settings_path: string;
+  shared_with: string | null;
+  usage: AccountUsage | null;
+}
 
 export interface HooksStatus {
   state: HooksState;
@@ -314,6 +342,11 @@ export const getDetail = (sessionId: string) =>
     if (details.size > DETAIL_CACHE_LIMIT) details.delete(details.keys().next().value!);
     return detail;
   });
+let lastHistory: HistoryEntry[] | null = null;
+export const getHistory = (limit: number) =>
+  invoke<HistoryEntry[]>('get_history', { limit }).then((entries) => (lastHistory = entries));
+export const cachedHistory = () => lastHistory;
+export const showTranscript = (path: string) => invoke<void>('show_transcript', { path });
 export const getEnded = () => invoke<WireSession[]>('get_ended').then((ended) => ended.map(withDefaults));
 export const cachedDetail = (sessionId: string) => details.get(sessionId) ?? null;
 export const acknowledge = (sessionId: string) => invoke<void>('acknowledge', { sessionId });
@@ -337,17 +370,24 @@ export const setConfig = ({ stall_minutes, answer_unattended, clear_finished_min
     answerUnattended: answer_unattended,
     clearFinishedMinutes: clear_finished_minutes,
   });
-const lastHooksStatus = new Map<BuiltInProvider, HooksStatus>();
-const rememberHooksStatus = (provider: BuiltInProvider) => (status: HooksStatus) => {
-  lastHooksStatus.set(provider, status);
+const lastHooksStatus = new Map<string, HooksStatus>();
+const hooksKey = (provider: BuiltInProvider, account?: string) => `${provider}:${account ?? ''}`;
+const rememberHooksStatus = (provider: BuiltInProvider, account?: string) => (status: HooksStatus) => {
+  lastHooksStatus.set(hooksKey(provider, account), status);
   return status;
 };
-export const hooksStatus = (provider: BuiltInProvider = 'claude') =>
-  invoke<HooksStatus>('hooks_status', { provider }).then(rememberHooksStatus(provider));
-export const cachedHooksStatus = (provider: BuiltInProvider = 'claude') => lastHooksStatus.get(provider) ?? null;
-export const hooksPlan = (provider: BuiltInProvider, action: HooksAction) => invoke<string>('hooks_plan', { provider, action });
-export const hooksApply = (provider: BuiltInProvider, action: HooksAction) =>
-  invoke<HooksStatus>('hooks_apply', { provider, action }).then(rememberHooksStatus(provider));
+export const hooksStatus = (provider: BuiltInProvider = 'claude', account?: string) =>
+  invoke<HooksStatus>('hooks_status', { provider, account }).then(rememberHooksStatus(provider, account));
+export const cachedHooksStatus = (provider: BuiltInProvider = 'claude', account?: string) =>
+  lastHooksStatus.get(hooksKey(provider, account)) ?? null;
+export const hooksPlan = (provider: BuiltInProvider, action: HooksAction, account?: string) =>
+  invoke<string>('hooks_plan', { provider, action, account });
+export const hooksApply = (provider: BuiltInProvider, action: HooksAction, account?: string) =>
+  invoke<HooksStatus>('hooks_apply', { provider, action, account }).then(rememberHooksStatus(provider, account));
+export const accountsStatus = () => invoke<AccountView[]>('accounts_status');
+export const addAccount = (dir: string) => invoke<void>('add_account', { dir });
+export const removeAccount = (dir: string) => invoke<void>('remove_account', { dir });
+export const probeAccountUsage = (dir: string) => invoke<AccountUsage>('probe_account_usage', { dir });
 export const setUiSettings = (change: Partial<UiSettings>) =>
   invoke<Partial<UiSettings>>('set_ui_settings', { change }).then(uiSettings);
 export const previewAttention = () =>
@@ -382,3 +422,35 @@ export const onOpenSettings = (handler: () => void): Promise<UnlistenFn> => list
 
 export const onSettingsChanged = (handler: (settings: UiSettings | null) => void): Promise<UnlistenFn> =>
   listen<Partial<UiSettings> | null>('beacon://settings-changed', ({ payload }) => handler(payload ? uiSettings(payload) : null));
+
+export type AlertKind = 'permission' | 'question' | 'plan' | 'input' | 'stalled' | 'error' | 'done' | 'usage';
+
+export interface AlertEntry {
+  t_ms: number;
+  kind: AlertKind;
+  session_id: string | null;
+  session: string;
+  what: string;
+  detail: string;
+}
+
+export const getAlerts = () => invoke<AlertEntry[]>('get_alerts');
+export const clearAlerts = () => invoke<void>('clear_alerts');
+export const onAlerts = (handler: (alerts: AlertEntry[]) => void): Promise<UnlistenFn> =>
+  listen<AlertEntry[]>('beacon://alerts', ({ payload }) => handler(payload));
+
+export type AwayService = 'ntfy' | 'webhook';
+
+export interface AwaySettings {
+  enabled: boolean;
+  service: AwayService;
+  url: string;
+  has_token: boolean;
+  idle_minutes: number;
+}
+
+export type AwayChange = Partial<Omit<AwaySettings, 'has_token'>> & { token?: string };
+
+export const getAway = () => invoke<AwaySettings>('get_away');
+export const setAway = (change: AwayChange) => invoke<AwaySettings>('set_away', { change });
+export const testAway = () => invoke<void>('test_away');

@@ -1,6 +1,6 @@
 import { acknowledge, snooze, unsnooze, type Session } from '../beacon';
 import { clockTime } from '../lib/format.ts';
-import { canAcknowledge, canSnooze, needsInput } from '../lib/sessions.ts';
+import { canAcknowledge, canSnooze, snoozeUntil } from '../lib/sessions.ts';
 import { OutlineButton } from './OutlineButton';
 
 interface CardActionsProps {
@@ -10,10 +10,7 @@ interface CardActionsProps {
 }
 
 export function CardActions({ session, globalSnoozedUntil, run }: CardActionsProps) {
-  const snoozedUntil =
-    needsInput(session) && session.attention && !session.alerting
-      ? (session.snoozed_until_ms ?? globalSnoozedUntil)
-      : null;
+  const snoozedUntil = snoozeUntil(session, globalSnoozedUntil);
   if (!canAcknowledge(session) && !canSnooze(session) && snoozedUntil === null) return null;
   return (
     <div className="flex items-center gap-2">

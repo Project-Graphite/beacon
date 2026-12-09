@@ -1,10 +1,12 @@
 mod frames;
 mod layer;
 pub mod pill;
+mod presence;
 pub mod registry;
 mod text;
 pub mod theme;
 
+pub use presence::{idle_for, screen_locked};
 pub use text::GdiText;
 
 use crate::geometry::{Monitor, Rect};

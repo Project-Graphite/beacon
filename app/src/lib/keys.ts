@@ -1,7 +1,7 @@
 import type { PendingDecision, Session } from '../beacon';
 import { promptPath } from './prompts.ts';
 import { firstRequestOf, keyTarget, requestsOf, stepRequest } from './queue.ts';
-import { canAcknowledge, canJump, canSnooze, stepTab } from './sessions.ts';
+import { canAcknowledge, canJump, canSnooze, snoozeUntil, stepTab } from './sessions.ts';
 
 export type FocusKind = 'text' | 'choice' | 'button' | 'body' | 'other';
 export type RequestKey = 'a' | 'd' | 'm';
@@ -9,6 +9,7 @@ export type RequestKey = 'a' | 'd' | 'm';
 export interface KeyPress {
   key: string;
   shift: boolean;
+  ctrl: boolean;
   modified: boolean;
   repeat: boolean;
   focus: FocusKind;
@@ -28,6 +29,8 @@ export interface KeyFocusState {
 export interface KeyState extends KeyFocusState {
   settingsOpen: boolean;
   opening: boolean;
+  filtering: boolean;
+  snoozedUntil: number | null;
   tabs: Session[];
 }
 
@@ -41,7 +44,11 @@ export type KeyAction =
   | { type: 'select'; sessionId: string | null; requestId: number | null }
   | { type: 'back' }
   | { type: 'close-panel' }
-  | { type: 'acknowledge' | 'snooze' | 'jump' | 'hide'; sessionId: string };
+  | { type: 'filter'; text: string }
+  | { type: 'clear-filter' }
+  | { type: 'snooze'; sessionId: string; minutes: number }
+  | { type: 'unsnooze'; sessionId: string | null }
+  | { type: 'acknowledge' | 'jump' | 'hide'; sessionId: string };
 
 export interface KeyResult {
   prevent: boolean;
@@ -60,6 +67,7 @@ export function decideKey(press: KeyPress, state: KeyState): KeyResult {
   if (press.repeat && press.focus !== 'text' && !key.startsWith('arrow')) return result(key === 'enter' || key === ' ');
   if (key === 'escape' && press.focus === 'text') return result(false, { type: 'blur' });
   if (state.settingsOpen) return result(false, key === 'escape' ? { type: 'close-settings' } : null);
+  if (press.ctrl && !press.shift && key === 'f') return state.openSession ? result(false) : result(true, { type: 'filter', text: '' });
   if (press.modified || press.focus === 'text') return result(false);
   const { openSession, queue } = state;
   const { selected, target } = keyFocus(state);
@@ -100,8 +108,13 @@ export function decideKey(press: KeyPress, state: KeyState): KeyResult {
     }
     case 'a':
       return result(false, selected && canAcknowledge(selected) ? { type: 'acknowledge', sessionId: selected.session_id } : null);
-    case 's':
-      return result(false, selected && canSnooze(selected) ? { type: 'snooze', sessionId: selected.session_id } : null);
+    case 's': {
+      if (!selected) return result(false);
+      if (snoozeUntil(selected, state.snoozedUntil) !== null) {
+        return result(false, { type: 'unsnooze', sessionId: selected.snoozed_until_ms === null ? null : selected.session_id });
+      }
+      return result(false, canSnooze(selected) ? { type: 'snooze', sessionId: selected.session_id, minutes: press.shift ? 60 : 5 } : null);
+    }
     case 'j': {
       const jumpTarget = selected ? (canJump(selected) ? selected.session_id : null) : target?.session_id;
       return result(false, jumpTarget ? { type: 'jump', sessionId: jumpTarget } : null);
@@ -114,7 +127,12 @@ export function decideKey(press: KeyPress, state: KeyState): KeyResult {
     case '/':
       return selected && promptPath(selected) ? result(true, { type: 'prompt', sessionId: selected.session_id }) : result(false);
     case 'escape':
-      return result(false, openSession || state.opening ? { type: 'back' } : { type: 'close-panel' });
+      return result(
+        false,
+        openSession || state.opening ? { type: 'back' } : state.filtering ? { type: 'clear-filter' } : { type: 'close-panel' },
+      );
   }
-  return result(false);
+  return !openSession && press.key.length === 1 && press.key !== ' ' && press.focus !== 'choice'
+    ? result(true, { type: 'filter', text: press.key })
+    : result(false);
 }

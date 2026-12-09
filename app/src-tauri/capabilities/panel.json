@@ -6,6 +6,8 @@
     "core:event:allow-unlisten",
     "allow-get-detail",
     "allow-get-ended",
+    "allow-get-history",
+    "allow-show-transcript",
     "allow-acknowledge",
     "allow-dismiss",
     "allow-undismiss",
@@ -23,6 +25,10 @@
     "allow-hooks-status",
     "allow-hooks-plan",
     "allow-hooks-apply",
+    "allow-accounts-status",
+    "allow-add-account",
+    "allow-remove-account",
+    "allow-probe-account-usage",
     "allow-set-ui-settings",
     "allow-set-hotkey-paused",
     "allow-preview-attention",
@@ -33,6 +39,11 @@
     "allow-set-display",
     "allow-set-display-avoided",
     "allow-set-overlay-position",
-    "allow-quit-app"
+    "allow-quit-app",
+    "allow-get-away",
+    "allow-set-away",
+    "allow-test-away",
+    "allow-get-alerts",
+    "allow-clear-alerts"
   ]
 }

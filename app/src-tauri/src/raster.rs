@@ -1,6 +1,7 @@
 use crate::geometry::Edge;
 use crate::model::{Mark, MarkKind, PillModel, TabTone, TrayState};
 use crate::motion::Curve;
+use crate::usage_limits::UsageLevel;
 use std::f32::consts::{PI, TAU};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -838,17 +839,23 @@ pub fn paint_peek(
     canvas.paint_mask(&mask, text_left, palette.ink);
 }
 
-pub fn render_tray(state: TrayState, size: usize, theme: Theme) -> Canvas {
+pub fn render_tray(
+    state: TrayState,
+    tint: Option<UsageLevel>,
+    size: usize,
+    theme: Theme,
+) -> Canvas {
     const CORE: [f32; 2] = [8.0, 8.0];
     const BADGE: [f32; 2] = [13.0, 3.0];
     let palette = theme.palette();
     let mut canvas = Canvas::new(size, size);
     let unit = size as f32 / TRAY_UNITS;
     let mut shape = |alpha: f32, distance: &dyn Fn(f32, f32) -> f32| {
-        let colour = if matches!(state, TrayState::Quiet) {
-            palette.muted
-        } else {
-            palette.ink
+        let colour = match (tint, state) {
+            (Some(UsageLevel::Critical), _) => palette.danger,
+            (Some(UsageLevel::Warning), _) => palette.wip,
+            (None, TrayState::Quiet) => palette.muted,
+            (None, _) => palette.ink,
         };
         paint_shape(
             &mut canvas,
@@ -1273,7 +1280,7 @@ mod tests {
             let unit = size as f32 / 16.0;
             let at = |state: TrayState, theme: Theme, x: f32, y: f32| {
                 straight(
-                    &render_tray(state, size, theme),
+                    &render_tray(state, None, size, theme),
                     (x * unit) as usize,
                     (y * unit) as usize,
                 )
@@ -1295,6 +1302,24 @@ mod tests {
             assert!(at(TrayState::Working, Theme::Dark, 13.0, 3.0)[3] < 128);
             assert_eq!(at(TrayState::Quiet, Theme::Dark, 0.0, 0.0)[3], 0);
             assert_eq!(at(TrayState::Working, Theme::Dark, 15.5, 15.5)[3], 0);
+        }
+    }
+
+    #[test]
+    fn a_usage_tint_recolours_the_tray_whatever_its_state() {
+        for size in [16, 32] {
+            let core = |state: TrayState, tint: Option<UsageLevel>| {
+                straight(
+                    &render_tray(state, tint, size, Theme::Dark),
+                    size / 2,
+                    size / 2,
+                )
+            };
+            for state in [TrayState::Quiet, TrayState::Working, TrayState::Error] {
+                assert!(close_to(core(state, Some(UsageLevel::Warning)), WIP, 3));
+                assert!(close_to(core(state, Some(UsageLevel::Critical)), DANGER, 3));
+            }
+            assert!(close_to(core(TrayState::Working, None), INK, 3));
         }
     }
 

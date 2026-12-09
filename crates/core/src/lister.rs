@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
 use std::io;
+use std::path::Path;
 use std::pin::Pin;
 use std::process::Stdio;
 use std::time::Duration;
@@ -34,13 +35,17 @@ impl SessionLister for ClaudeAgentsLister {
     fn list(&self) -> ListFuture<'_> {
         Box::pin(async {
             Ok(serde_json::from_slice(
-                &run_claude(&["agents", "--json"], LIST_TIMEOUT).await?,
+                &run_claude(&["agents", "--json"], LIST_TIMEOUT, None).await?,
             )?)
         })
     }
 }
 
-pub async fn run_claude(args: &[&str], limit: Duration) -> io::Result<Vec<u8>> {
+pub async fn run_claude(
+    args: &[&str],
+    limit: Duration,
+    config_dir: Option<&Path>,
+) -> io::Result<Vec<u8>> {
     let mut command = tokio::process::Command::new("claude");
     command
         .args(args)
@@ -48,6 +53,9 @@ pub async fn run_claude(args: &[&str], limit: Duration) -> io::Result<Vec<u8>> {
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
         .kill_on_drop(true);
+    if let Some(config_dir) = config_dir {
+        command.env("CLAUDE_CONFIG_DIR", config_dir);
+    }
     platform::hide_console_window(&mut command);
     let output = tokio::time::timeout(limit, command.output())
         .await
