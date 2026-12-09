@@ -1,25 +1,65 @@
 # Architecture
 
+This page describes Beacon's components, how a hook event travels through them, where state is stored and how the core secures its channels.
+
 ![Beacon architecture: sessions, hook helper, Rust core, Tauri app and CLI](images/architecture.png)
 
-## Parts
+## Components
 
-- **Hook helper (`beacon-hook.exe`, `crates/hook`).** Connected apps run it for each hook event. It fails open: if Beacon is slow, stopped or crashed, the app carries on.
-- **Core (`crates/core`).** The session registry, the state machine, the decision broker and the named-pipe server. It keeps sessions, queued prompts and snoozes in `state.json` so they survive a restart.
-- **Protocol (`crates/protocol`).** The wire format shared by the helper, the core and its clients.
-- **CLI (`beacon.exe`, `crates/cli`).** The command line, the hook installer and doctor.
-- **App (`app`, `app/src-tauri`).** `beacon-app.exe`: a Tauri host with the tray, the overlay and the panel window, with a React and TypeScript panel.
+| Component | Technology | Responsibility |
+| :--- | :--- | :--- |
+| Hook helper (`beacon-hook.exe`, `crates/hook`) | Rust | Run by a connected app for each hook event. Forwards the event to the core and, for waiting events, returns the reply on standard output. Fails open. |
+| Protocol (`crates/protocol`) | Rust | The wire format shared by the helper, the core and its clients: frame magic, version, token and hook tags. |
+| Core (`crates/core`) | Rust, Tokio | Session registry, state machine, decision broker, prompt queue, history, accounts, usage and the named-pipe server. |
+| CLI (`beacon.exe`, `crates/cli`) | Rust | Command line, hook installer for each app, and `doctor`. Also runs the core without the app (`beacon daemon`). |
+| App (`beacon-app.exe`, `app/src-tauri`) | Rust, Tauri 2, WebView2 | Hosts the core, the tray icon, the overlay, toasts and away alerts, and the panel window. |
+| Panel (`app`) | React 19, TypeScript, Tailwind CSS, Vite | The user interface in the panel window. |
+
+## Data flow
+
+```text
+connected app --hook event--> beacon-hook.exe --named pipe--> core --> panel, overlay, tray
+                                    ^                          |
+                                    +------ reply (decision) --+
+```
+
+1. The connected app runs `beacon-hook.exe <event>` with the event payload on standard input.
+2. The helper reads `endpoint` from the Beacon home folder, opens the named pipe within 150 ms and writes one frame that carries the token, the event name, the helper's process identifier and a fixed set of environment variables.
+3. The core updates the session and publishes a new snapshot to its subscribers: the app, and `beacon status --watch`.
+4. For a waiting event (`PermissionRequest`, `Elicitation`, `Stop`, the doctor probe and the stop waiter), the helper keeps the pipe open and prints the core's reply. A permission request is answered when the user decides in the panel, a toast or `beacon decide`.
+5. The app and the CLI send control requests (decisions, prompts, snoozes, acknowledgements, configuration) over the same pipe, as frames with the control magic `BCC1` instead of the hook magic `BCN1`.
+
+### Fail-open budgets
+
+| Step | Budget |
+| :--- | :--- |
+| Connecting to the pipe | 150 ms |
+| Sending the event | 2 seconds, then the helper exits with no decision |
+| Reply to `Stop`, `Elicitation` and the doctor probe | 1 second |
+| Reply to `PermissionRequest` | Until the user decides, up to the hook timeout of 3600 seconds |
+
+When the core is not running, the helper starts the app once per 20 seconds if `autostart` exists and the event is a session start or a prompt submission (for Claude Code, unless `CLAUDE_CODE_SESSION_ATTENDED` is `0`), then continues without a decision when the pipe is still unavailable.
+
+### Prompt wake-up
+
+For Claude Code, the `Stop` hook is registered twice: once as a blocking handler (10 second timeout) that can add follow-up context to a finishing turn, and once as `StopWaiter`, an asynchronous handler with `asyncRewake` and a timeout of 86 400 seconds. The core answers the waiter with a prompt, which wakes an idle session. If the core stops, the waiter registers again with the next core, for up to 24 hours or until the Claude Code process exits.
+
+### Reconciliation
+
+Every `reconcile_seconds` (300 by default) the core lists live Claude Code sessions with `claude agents --json`, which adds sessions that hooks have not reported and ends sessions that are gone.
+
+## Storage
+
+Beacon stores everything in the Beacon home folder and in the connected apps' own hook files; there is no database and no server. File names and formats are in [Configuration](configuration.md#folders-and-files). Files are replaced atomically. `state.json` is written at most every 2 seconds after a change.
 
 ## Security
 
-- The helper talks to the core over a named pipe that only your user can open, with a random token.
-- Secrets are redacted where Beacon first stores the text: request previews, titles, activity lines, the last message, MCP form messages and API errors.
-- Beacon's own code makes no network connections. Refreshing usage runs one `claude -p` request through Claude Code, only when you ask.
+- The core listens on one named pipe, `\\.\pipe\beacon-<random>`, created with a security descriptor that grants access to the current user only. The name and a 64-character hexadecimal token are generated at each start and stored in `endpoint`; every frame must carry the token.
+- Control requests that decide or prompt are refused when the client descends from a Claude Code session process.
+- Secrets are masked where Beacon first stores text; see [Requests](features/requests.md#secrets).
+- Beacon's own code makes no network connections except [away alerts](features/away-alerts.md), which the user configures. Refreshing usage runs one `claude -p` request through Claude Code, only on request.
+- Hook helper copies live in the Beacon home folder, so a connected app's settings point at a path Beacon controls.
 
-## Data
+## Frontend and host
 
-Beacon keeps its data in `%LOCALAPPDATA%\Beacon`: `config.json` (core settings), `ui.json` (app settings and positions), `state.json`, `logs\`, `backups\` of hook settings files, and `install.json`. The panel's WebView2 profile lives in `%LOCALAPPDATA%\com.project-graphite.beacon`.
-
-## Inactive sessions
-
-Beacon moves inactive hook-only sessions into the Ended group after 30 minutes once they finish, become idle or are marked stalled.
+The panel talks to the host through Tauri commands and an event feed; it holds no state that the host cannot rebuild. The overlay (edge tab, pill and tray icon) is rendered natively by the host, not by the WebView.
