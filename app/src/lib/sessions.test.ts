@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Session } from '../beacon';
 import {
+  backgroundSessions,
   bulkActions,
   canAcknowledge,
   canSnooze,
@@ -9,6 +10,7 @@ import {
   findSession,
   groupSessions,
   type GroupEntries,
+  inBackground,
   metaItems,
   needsInput,
   providerLabel,
@@ -218,6 +220,19 @@ test('crossed off sessions leave the groups and the ended list for their own, ne
   assert.deepEqual(ids(ended), ['gone']);
   assert.deepEqual(ids(crossedOff(sessions)), ['crossed-done', 'crossed-ended', 'crossed-idle']);
   assert.deepEqual(crossedOff([session({})]), []);
+});
+
+test('unattended sessions go to the background, newest first, until they alert or end', () => {
+  const sessions = [
+    session({ session_id: 'mine', state: 'working', last_event_ms: 9 }),
+    session({ session_id: 'job-old', attended: false, state: 'working', last_event_ms: 1 }),
+    session({ session_id: 'job-new', attended: false, state: 'stalled', last_event_ms: 4 }),
+    session({ session_id: 'job-asking', attended: false, state: 'needs_permission', attention: true, alerting: true }),
+    session({ session_id: 'job-ended', attended: false, state: 'ended' }),
+    session({ session_id: 'job-hidden', attended: false, state: 'done', dismissed: true }),
+  ];
+  assert.deepEqual(ids(sessions.filter((each) => !inBackground(each))), ['mine', 'job-asking', 'job-ended']);
+  assert.deepEqual(ids(backgroundSessions(sessions)), ['job-new', 'job-old']);
 });
 
 test('tabs keep list order, skip ended and crossed off sessions but keep the open one, and wrap', () => {

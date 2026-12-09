@@ -587,6 +587,42 @@ fn unattended_sessions_are_held_when_configured() {
 }
 
 #[test]
+fn sessions_marked_unattended_alert_only_while_waiting_for_a_decision() {
+    let mut fixture = fixture_with(
+        Config {
+            answer_unattended: true,
+            ..Config::default()
+        },
+        Vec::new(),
+    );
+    let marked = [("BEACON_UNATTENDED", "1")];
+    let antigravity = format!("antigravity:{SESSION}");
+    fixture.engine.handle_hook(
+        &meta("antigravity:PreInvocation", &marked),
+        json!({"hookEventName": "PreInvocation", "conversationId": SESSION, "invocationNum": 1, "lastUserInput": "Review"}).to_string().as_bytes(),
+    );
+    assert_eq!(fixture.engine.sessions[&antigravity].attended, Some(false));
+    fixture.engine.check_stalls(now_ms() + 11 * 60_000);
+    assert_eq!(
+        fixture.engine.sessions[&antigravity].state,
+        SessionState::Stalled
+    );
+    assert!(fixture.engine.needs_user().is_empty());
+
+    fixture.send_with_env(USER_PROMPT_SUBMIT, &marked);
+    fixture.send_with_env(STOP, &marked);
+    assert_eq!(fixture.state(), SessionState::Done);
+    assert!(!fixture.session().attention);
+    assert!(fixture.engine.needs_user().is_empty());
+
+    assert!(matches!(
+        fixture.send_with_env(PERMISSION_REQUEST, &marked),
+        HookOutcome::Wait(..)
+    ));
+    assert!(fixture.session().alerting);
+}
+
+#[test]
 fn waiting_events_without_a_decision_reply_at_once() {
     let mut fixture = fixture();
     assert!(matches!(

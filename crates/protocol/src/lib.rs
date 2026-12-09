@@ -21,7 +21,8 @@ pub const WAITING_EVENTS: [&str; 5] = [
     DOCTOR_EVENT,
     STOP_WAITER_EVENT,
 ];
-pub const FORWARDED_ENV: [&str; 18] = [
+pub const FORWARDED_ENV: [&str; 19] = [
+    "BEACON_UNATTENDED",
     "CLAUDE_PID",
     "CLAUDE_CODE_ENTRYPOINT",
     "CLAUDE_CODE_SESSION_ID",

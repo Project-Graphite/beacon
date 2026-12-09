@@ -6,6 +6,9 @@ import { TextButton } from '../ui/TextButton';
 
 interface SessionListProps {
   groups: SessionGroup[];
+  background: Session[];
+  backgroundOpen: boolean;
+  onToggleBackground: () => void;
   ended: Session[];
   endedCount: number;
   crossed: Session[];
@@ -24,6 +27,9 @@ interface SessionListProps {
 
 export function SessionList({
   groups,
+  background,
+  backgroundOpen,
+  onToggleBackground,
   ended,
   endedCount,
   crossed,
@@ -65,6 +71,17 @@ export function SessionList({
           ...group.sessions.map(renderRow),
         ];
       })}
+      {background.length > 0 && (
+        <FoldedGroup
+          key="background"
+          motionId="background"
+          label={`Background (${background.length})`}
+          open={backgroundOpen}
+          onToggle={onToggleBackground}
+        >
+          {background.map(renderRow)}
+        </FoldedGroup>
+      )}
       {endedCount > 0 && (!filtering || ended.length > 0) && (
         <FoldedGroup
           key="ended"
