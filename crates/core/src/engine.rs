@@ -220,7 +220,7 @@ impl Engine {
     }
 
     pub fn persisted_state(&self) -> io::Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&PersistedState {
+        Ok(serde_json::to_vec_pretty(&PersistedState {
             sessions: self.sessions.values().cloned().collect(),
             snoozed_until_ms: self.snoozed_until_ms,
         })?)
