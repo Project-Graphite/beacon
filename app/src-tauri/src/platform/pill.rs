@@ -1,7 +1,7 @@
 use super::frames::{self, WM_FRAME};
 use super::layer::Layer;
 use super::theme;
-use super::{GdiText, monitor_info, monitors, reduced_motion, refresh_rate};
+use super::{GdiText, monitor_info, monitors, reduced_motion, refresh_rate, wide};
 use crate::displays::{Position, dock, landing, target};
 use crate::geometry::{
     Corner, Edge, Monitor, Rect, TabPlacement, corner_rect, default_placement, layout_signature,
@@ -189,10 +189,6 @@ thread_local! {
 
 fn with_pill<R>(action: impl FnOnce(&mut Pill) -> R) -> Option<R> {
     PILL.with(|cell| cell.try_borrow_mut().ok()?.as_mut().map(action))
-}
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain([0]).collect()
 }
 
 pub fn create(

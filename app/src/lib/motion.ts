@@ -1,5 +1,8 @@
+import { cardId } from './sessions.ts';
+
 const STAGGER_MS = 20;
 const STAGGERED_ROWS = 8;
+const FLASH: Keyframe[] = [{ opacity: 0 }, { opacity: 1 }, { opacity: 0 }];
 
 export interface Offset {
   x: number;
@@ -36,4 +39,15 @@ export function listChanges<T extends { offset: Offset }>(before: Map<string, T>
 export function rollDirection(previous: number | null, next: number): 'up' | 'down' | null {
   if (previous === null || previous === next) return null;
   return next > previous ? 'up' : 'down';
+}
+
+export const easing = (name: 'settle' | 'spring') =>
+  getComputedStyle(document.documentElement).getPropertyValue(`--ease-${name}`).trim();
+
+export const play = (node: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) =>
+  matchMedia('(prefers-reduced-motion: reduce)').matches ? null : node.animate(keyframes, options);
+
+export function flashRow(sessionId: string) {
+  const flash = document.getElementById(cardId(sessionId))?.querySelector('[data-flash]');
+  if (flash) play(flash, FLASH, { duration: 240, easing: easing('settle') });
 }
