@@ -42,6 +42,7 @@ Hook entries are written to the connected app's own files:
 | Name | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `BEACON_HOME` | path | `%LOCALAPPDATA%\Beacon` | Beacon's home folder. Used by the app, the core, the CLI and the helper. |
+| `BEACON_UNATTENDED` | `1` or unset | unset | Set by a script or agent in the environment of a run it starts, such as a delegated job. The helper forwards it, and Beacon treats the session as [unattended](features/sessions.md#unattended-sessions): it goes to **Background** and does not alert. |
 | `CLAUDE_CONFIG_DIR` | path | `%USERPROFILE%\.claude` | Claude Code configuration folder whose `settings.json` receives the hooks. |
 | `CODEX_HOME` | path | `%USERPROFILE%\.codex` | Codex configuration folder. |
 | `COPILOT_HOME` | path | `%USERPROFILE%\.copilot` | GitHub Copilot configuration folder. |
@@ -57,7 +58,7 @@ Stored in `config.json`. **Stalled after**, **Answer headless runs** and **Clear
 | :--- | :--- | :--- | :--- |
 | `stall_minutes` | integer, 1 to 240 | `10` | A working session with no transcript growth and no event for this long becomes stalled (**Stalled after**). |
 | `clear_finished_minutes` | integer, minutes | `10` | A finished session is acknowledged after this long. `0` never acknowledges (**Clear finished after**; choices are Never, 5 min, 10 min, 30 min, 1 hour). |
-| `answer_unattended` | boolean | `false` | When `false`, a permission request from an unattended run (`claude -p` with nobody attached) is passed straight through and never waits on Beacon (**Answer headless runs**). |
+| `answer_unattended` | boolean | `false` | When `false`, a permission request from an unattended run (`claude -p` with nobody attached, or a run with `BEACON_UNATTENDED=1`) is passed straight through and never waits on Beacon (**Answer headless runs**). |
 | `reconcile_seconds` | integer | `300` | Interval of the reconciliation against `claude agents --json`. File only. |
 | `log_level` | `error`, `warn`, `info`, `debug` | `info` | Log verbosity. File only. |
 

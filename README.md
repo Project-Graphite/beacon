@@ -14,6 +14,7 @@
 - Answers permission prompts, questions and plan approvals from one place.
 - Sends a session a prompt, now or when its turn ends.
 - Shows a small overlay (an edge tab or a pill) and notifies you when a session needs you.
+- Keeps headless and delegated runs out of the way in a folded Background group, alerting only when one waits on your answer.
 - Fails open: when Beacon is slow, stopped or crashed, Claude Code carries on as if it were not there.
 
 ## How it works

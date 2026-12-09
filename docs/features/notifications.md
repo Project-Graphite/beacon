@@ -4,7 +4,7 @@ Beacon notifies the user with Windows toast notifications, sounds and the recent
 
 ## When a notification is raised
 
-A notification is raised when a session enters one of these states while it is alerting (not snoozed, hidden or acknowledged): `needs_permission`, `needs_answer`, `needs_plan_approval`, `needs_mcp_input`, `error`, `stalled`, and, if **Also when finished** is on, `done`.
+A notification is raised when a session enters one of these states while it is alerting (not snoozed, hidden or acknowledged): `needs_permission`, `needs_answer`, `needs_plan_approval`, `needs_mcp_input`, `error`, `stalled`, and, if **Also when finished** is on, `done`. An [unattended session](sessions.md#unattended-sessions) raises a notification only for the `needs_*` states.
 
 | Behaviour | Detail |
 | :--- | :--- |
