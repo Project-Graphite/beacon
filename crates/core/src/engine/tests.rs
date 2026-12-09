@@ -642,7 +642,7 @@ fn the_fixture_sequence_walks_the_state_machine() {
     let mut fixture = fixture();
     let env = [
         ("CLAUDE_CODE_ENTRYPOINT", "sdk-cli"),
-        ("CLAUDE_PROJECT_DIR", r"C:\STUFF\Project-Graphite\beacon"),
+        ("CLAUDE_PROJECT_DIR", r"C:\code\Project-Graphite\beacon"),
     ];
     let steps: [(&[u8], SessionState); 6] = [
         (INSTRUCTIONS_LOADED, SessionState::Starting),
@@ -906,7 +906,7 @@ fn listed(session_id: &str, pid: Option<u32>, status: &str) -> ListedSession {
     ListedSession {
         session_id: session_id.to_string(),
         pid,
-        cwd: Some(r"C:\STUFF\listed".to_string()),
+        cwd: Some(r"C:\code\listed".to_string()),
         kind: Some("interactive".to_string()),
         started_at: Some(1),
         name: Some(format!("name-{session_id}")),

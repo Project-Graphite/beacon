@@ -83,7 +83,7 @@ fn listed(session_id: &str, status: &str) -> ListedSession {
     ListedSession {
         session_id: session_id.to_string(),
         pid: Some(std::process::id()),
-        cwd: Some(r"C:\STUFF\somewhere".to_string()),
+        cwd: Some(r"C:\code\somewhere".to_string()),
         kind: Some("interactive".to_string()),
         started_at: Some(1_795_089_974_147),
         name: Some("listed".to_string()),
@@ -541,10 +541,10 @@ fn transcript_usage_is_read_for_sessions_loaded_at_start() {
 fn a_limited_session_adopts_its_transcript_and_takes_its_title() {
     let home = TempHome::new();
     let projects = home.0.join("projects");
-    std::fs::create_dir_all(projects.join("C--STUFF-other")).unwrap();
-    std::fs::create_dir_all(projects.join("C--STUFF-somewhere")).unwrap();
+    std::fs::create_dir_all(projects.join("C--code-other")).unwrap();
+    std::fs::create_dir_all(projects.join("C--code-somewhere")).unwrap();
     let transcript = projects
-        .join("C--STUFF-somewhere")
+        .join("C--code-somewhere")
         .join("vscode-session.jsonl");
     std::fs::write(
         &transcript,
