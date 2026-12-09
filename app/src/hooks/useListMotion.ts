@@ -1,6 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from 'react';
-import { listChanges, staggerDelay, type Offset } from '../lib/motion.ts';
-import { easing, play } from '../motion.ts';
+import { easing, listChanges, play, staggerDelay, type Offset } from '../lib/motion.ts';
 
 const ENTER: Keyframe[] = [
   { opacity: 0, transform: 'translateY(-6px)' },

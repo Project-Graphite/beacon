@@ -1,5 +1,5 @@
 import { useContext, useLayoutEffect, useRef, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { easing, play } from '../motion.ts';
+import { easing, play } from '../lib/motion.ts';
 import { PanelFit } from './usePanelHeight.ts';
 
 export interface View {

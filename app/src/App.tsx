@@ -60,13 +60,13 @@ import { errorText } from './lib/format.ts';
 import { HISTORY_LIMIT } from './lib/history.ts';
 import { jumpReport, type JumpReport } from './lib/jump.ts';
 import { decideKey, keyFocus, type FocusKind } from './lib/keys.ts';
+import { flashRow } from './lib/motion.ts';
 import { entryOffset } from './lib/panel.ts';
 import { promptBoxId } from './lib/prompts.ts';
 import { fullyShown, thumbFraction } from './lib/scroll.ts';
 import { firstRequestOf, keyTarget, requestId, requestQueue, requestsOf, resolutionNotices, type ResolutionNotice } from './lib/queue.ts';
 import { reuseEqual } from './lib/reuse.ts';
 import { cardId, crossedOff, findSession, groupSessions, sessionTabs, sessionTitle, type GroupEntries } from './lib/sessions.ts';
-import { flashRow } from './motion.ts';
 
 const NOTICE_MS = 4000;
 const TOAST_MS = 6000;
