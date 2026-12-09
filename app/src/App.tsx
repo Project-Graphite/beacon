@@ -37,18 +37,18 @@ import {
   type Snapshot,
   type UiSettings,
 } from './beacon';
-import { AlertsView } from './components/AlertsView';
-import { EmptyState } from './components/EmptyState';
-import { FILTER_ID, FilterField } from './components/FilterField';
-import { Header } from './components/Header';
-import { HistoryView } from './components/HistoryView';
-import { OutlineButton } from './components/OutlineButton';
-import { SessionList } from './components/SessionList';
-import { SessionRow } from './components/SessionRow';
-import { SessionView } from './components/SessionView';
-import { SettingsView, type SettingsPart } from './components/SettingsView';
-import { TextButton } from './components/TextButton';
-import { ViewStack } from './components/ViewStack';
+import { AlertsView } from './components/alerts/AlertsView';
+import { EmptyState } from './components/ui/EmptyState';
+import { FILTER_ID, FilterField } from './components/sessions/FilterField';
+import { Header } from './components/header/Header';
+import { HistoryView } from './components/history/HistoryView';
+import { OutlineButton } from './components/ui/OutlineButton';
+import { SessionList } from './components/sessions/SessionList';
+import { SessionRow } from './components/sessions/SessionRow';
+import { SessionView } from './components/sessions/SessionView';
+import { SettingsView, type SettingsPart } from './components/settings/SettingsView';
+import { TextButton } from './components/ui/TextButton';
+import { ViewStack } from './components/ui/ViewStack';
 import { RequestGate } from './hooks/useDecision.ts';
 import { offsetWithin, useListMotion } from './hooks/useListMotion.ts';
 import { PanelFit, usePanelHeight } from './hooks/usePanelHeight.ts';
