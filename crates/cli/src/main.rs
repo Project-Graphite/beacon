@@ -8,6 +8,7 @@ use args::Command;
 use beacon_cli::Context;
 use beacon_cli::doctor;
 use beacon_cli::installer::{self, Paths};
+use beacon_cli::integrations::Integration;
 use beacon_core::prompts::PromptPath;
 use beacon_core::{
     AccountSources, ClaudeAgentsLister, ClaudeUsageProber, Config, ControlClient, Core,
@@ -58,6 +59,20 @@ fn run(command: Command) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Status { watch, json, all } => status::run(&beacon_home()?, watch, json, all),
+        Command::Track { tag } => {
+            let helper = std::env::current_exe()
+                .context("cannot locate the running Beacon CLI")?
+                .with_file_name(beacon_cli::settings::HELPER_FILE_NAME);
+            let status = std::process::Command::new(&helper)
+                .arg(tag)
+                .status()
+                .context(format_args!("cannot start {}", helper.display()))?;
+            Ok(if status.success() {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            })
+        }
         Command::Decide { id, decision } => {
             request(&beacon_home()?, &Request::Decide { id, decision })?;
             println!("Decision {id} sent.");
@@ -91,6 +106,14 @@ fn run(command: Command) -> Result<ExitCode, String> {
         }
         Command::Uninstall { settings, yes } => {
             print!("{}", installer::uninstall(&Paths::resolve(settings)?, yes)?);
+            Ok(ExitCode::SUCCESS)
+        }
+        Command::Integration {
+            provider,
+            install,
+            yes,
+        } => {
+            print!("{}", Integration::resolve(provider)?.change(install, yes)?);
             Ok(ExitCode::SUCCESS)
         }
         Command::Doctor { settings } => {

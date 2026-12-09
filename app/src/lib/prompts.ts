@@ -20,7 +20,7 @@ const PATH_LABELS: Record<PromptPath, string> = {
 export const promptBoxId = (sessionId: string) => `prompt-${sessionId}`;
 
 export function promptPath(session: Session): { path: PromptPath; label: string } | null {
-  if (session.state === 'ended') return null;
+  if (session.provider !== 'claude' || session.state === 'ended') return null;
   const path: PromptPath = TURN_STATES.includes(session.state)
     ? 'at_turn_end'
     : session.can_wake

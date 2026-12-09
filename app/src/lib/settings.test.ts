@@ -192,20 +192,20 @@ const DISPLAYS: OverlayDisplay[] = [
 
 test('closed sections sum up their current values on one line', () => {
   const overlay: Overlay = { style: 'tab', position: 'right', displays: DISPLAYS };
-  assert.equal(overlaySummary(UI_DEFAULTS, overlay), 'Edge tab · right edge · while Claude is active');
+  assert.equal(overlaySummary(UI_DEFAULTS, overlay), 'Edge tab · right edge · while sessions are active');
   assert.equal(
     overlaySummary({ ...UI_DEFAULTS, visibility: 'never', pin_while_active: true }, { ...overlay, style: 'pill', position: 'bottom-left' }),
     'Pill · bottom left · never · pinned while active',
   );
-  assert.equal(overlaySummary(UI_DEFAULTS, null), 'while Claude is active');
+  assert.equal(overlaySummary(UI_DEFAULTS, null), 'while sessions are active');
   assert.equal(attentionSummary(UI_DEFAULTS), 'Pulse and label · every 1 min · notifications on');
   assert.equal(
     attentionSummary({ ...UI_DEFAULTS, attention_style: 'colour', attention_repeat_seconds: 0, toasts_enabled: false }),
     'Colour only · no reminders · notifications off',
   );
-  assert.equal(startupSummary(UI_DEFAULTS), 'When Claude is used · closes after 15 min');
-  assert.equal(startupSummary({ ...UI_DEFAULTS, quit_when_idle_minutes: 0 }), 'When Claude is used · stays open');
-  assert.equal(startupSummary({ ...UI_DEFAULTS, quit_when_idle_minutes: 60 }), 'When Claude is used · closes after 1 hour');
+  assert.equal(startupSummary(UI_DEFAULTS), 'When a session starts · closes after 15 min');
+  assert.equal(startupSummary({ ...UI_DEFAULTS, quit_when_idle_minutes: 0 }), 'When a session starts · stays open');
+  assert.equal(startupSummary({ ...UI_DEFAULTS, quit_when_idle_minutes: 60 }), 'When a session starts · closes after 1 hour');
   assert.equal(startupSummary({ ...UI_DEFAULTS, start_mode: 'login' }), 'When I sign in to Windows');
   assert.equal(
     behaviourSummary(UI_DEFAULTS, { stall_minutes: 10, answer_unattended: false, clear_finished_minutes: 10 }),

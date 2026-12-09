@@ -5,7 +5,8 @@ use crate::positions::{self, StartMode, Style, UiSettings, UiSettingsChange};
 use crate::shell::{self, Action};
 use beacon_cli::doctor::{self, HooksStatus};
 use beacon_cli::installer::{self, Paths};
-use beacon_core::AUTOSTART_FILE;
+use beacon_cli::integrations::Integration;
+use beacon_core::{AUTOSTART_FILE, Provider};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -98,23 +99,46 @@ pub fn set_hotkey_paused(
 }
 
 #[tauri::command]
-pub async fn hooks_status() -> Result<HooksStatus, String> {
-    blocking(|| Ok(doctor::hooks_status(&Paths::resolve(None)?))).await
+pub async fn hooks_status(provider: Option<Provider>) -> Result<HooksStatus, String> {
+    blocking(move || provider_hooks_status(provider.unwrap_or_default())).await
 }
 
 #[tauri::command]
-pub async fn hooks_plan(action: HooksAction) -> Result<String, String> {
-    blocking(move || change_hooks(&Paths::resolve(None)?, action, false)).await
+pub async fn hooks_plan(action: HooksAction, provider: Option<Provider>) -> Result<String, String> {
+    blocking(move || change_provider_hooks(provider.unwrap_or_default(), action, false)).await
 }
 
 #[tauri::command]
-pub async fn hooks_apply(action: HooksAction) -> Result<HooksStatus, String> {
+pub async fn hooks_apply(
+    action: HooksAction,
+    provider: Option<Provider>,
+) -> Result<HooksStatus, String> {
     blocking(move || {
-        let paths = Paths::resolve(None)?;
-        change_hooks(&paths, action, true)?;
-        Ok(doctor::hooks_status(&paths))
+        let provider = provider.unwrap_or_default();
+        change_provider_hooks(provider, action, true)?;
+        provider_hooks_status(provider)
     })
     .await
+}
+
+fn provider_hooks_status(provider: Provider) -> Result<HooksStatus, String> {
+    match provider {
+        Provider::Claude => Ok(doctor::hooks_status(&Paths::resolve(None)?)),
+        provider => Ok(Integration::resolve(provider)?.status()),
+    }
+}
+
+fn change_provider_hooks(
+    provider: Provider,
+    action: HooksAction,
+    apply: bool,
+) -> Result<String, String> {
+    match provider {
+        Provider::Claude => change_hooks(&Paths::resolve(None)?, action, apply),
+        provider => {
+            Integration::resolve(provider)?.change(matches!(action, HooksAction::Install), apply)
+        }
+    }
 }
 
 pub fn apply_start_mode(home: &Path, mode: StartMode, run_key: &str) -> io::Result<()> {

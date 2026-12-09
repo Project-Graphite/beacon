@@ -5,8 +5,10 @@ import { reservedDetailHeight } from '../lib/steps.ts';
 import type { JumpReport } from '../lib/jump.ts';
 import type { ResolutionNotice } from '../lib/queue.ts';
 import {
+  canJump,
   metaItems,
   needsInput,
+  providerLabel,
   sessionTitle,
   statePhrase,
   surface,
@@ -94,7 +96,7 @@ export function SessionView({
         {session.branch}
       </span>
     ),
-    <span key="surface">{surface(session).label}</span>,
+    session.entrypoint && <span key="surface">{surface(session).label}</span>,
   ].filter(Boolean);
 
   return (
@@ -102,7 +104,7 @@ export function SessionView({
       <div className="flex h-11 items-center gap-1 border-b border-line-soft px-2">
         <IconButton icon="chevron" iconClassName="rotate-180" title="Back to sessions" onClick={onBack} />
         <SessionTabs tabs={tabs} currentId={session.session_id} onSwitch={onSwitch} />
-        <SessionActions requestPending={pending.length > 0} onJump={onJump} onCrossOff={onCrossOff} />
+        <SessionActions requestPending={pending.length > 0} onJump={canJump(session) ? onJump : undefined} onCrossOff={onCrossOff} />
       </div>
       <div className="space-y-5 px-4 pt-4 pb-4">
         <header className="space-y-3">
@@ -112,7 +114,8 @@ export function SessionView({
               <h2 title={sessionTitle(session)} className="line-clamp-2 text-title font-semibold text-balance text-ink">
                 {sessionTitle(session)}
               </h2>
-              <p className="truncate text-secondary text-muted">
+              <p className="mt-0.5 text-secondary font-medium text-ink">{providerLabel(session)}</p>
+              <p className="mt-0.5 truncate text-secondary text-muted">
                 {facts.map((fact, index) => (
                   <span key={index}>
                     {index > 0 && ' · '}

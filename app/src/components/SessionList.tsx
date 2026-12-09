@@ -9,6 +9,7 @@ interface SessionListProps {
   endedCount: number;
   crossed: Session[];
   endedOpen: boolean;
+  endedLoading: boolean;
   crossedOpen: boolean;
   onToggleEnded: () => void;
   onToggleCrossed: () => void;
@@ -22,6 +23,7 @@ export function SessionList({
   endedCount,
   crossed,
   endedOpen,
+  endedLoading,
   crossedOpen,
   onToggleEnded,
   onToggleCrossed,
@@ -32,7 +34,7 @@ export function SessionList({
     <ul aria-label="Sessions" className="session-list">
       {groups.flatMap((group) => [
         groups.length > 1 && (
-          <li key={`group-${group.label}`} data-group data-motion={`group:${group.label}`} className="flex h-8 items-end px-4 pb-1">
+          <li key={`group-${group.label}`} data-group data-motion={`group:${group.label}`} className="px-4 pt-3 pb-1">
             <h2 className="text-micro font-medium text-faint">{group.label}</h2>
           </li>
         ),
@@ -41,6 +43,9 @@ export function SessionList({
       {endedCount > 0 && (
         <FoldedGroup key="ended" motionId="ended" label={`Ended (${endedCount})`} open={endedOpen} onToggle={onToggleEnded}>
           {ended.map(renderRow)}
+          {endedLoading && ended.length === 0 && (
+            <li className="px-4 py-3 text-secondary text-muted"><span role="status">Loading history…</span></li>
+          )}
         </FoldedGroup>
       )}
       {crossed.length > 0 && (

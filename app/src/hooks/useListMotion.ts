@@ -25,7 +25,7 @@ export function offsetWithin(node: HTMLElement, container: HTMLElement): Offset 
 
 const place = (container: HTMLElement) =>
   new Map<string, Placement>(
-    [...container.querySelectorAll<HTMLElement>('[data-motion]')].map((node) => [
+    [...container.querySelectorAll<HTMLElement>('[data-motion]')].filter((node) => !node.closest('[inert]')).map((node) => [
       node.dataset.motion ?? '',
       { node, offset: offsetWithin(node, container), width: node.offsetWidth },
     ]),
@@ -43,7 +43,6 @@ export function useListMotion(
   container: RefObject<HTMLElement | null>,
   ghosts: RefObject<HTMLElement | null>,
   key: string | null,
-  entrance: number,
 ) {
   const committedKey = useRef<string | null>(null);
   const before = useRef<Map<string, Placement> | null>(null);
@@ -87,8 +86,4 @@ export function useListMotion(
     });
   }, [container, ghosts, key]);
 
-  useLayoutEffect(() => {
-    const root = container.current;
-    if (entrance > 0 && root) enter([...root.querySelectorAll<HTMLElement>('[data-motion]')].filter(topLevel));
-  }, [container, entrance]);
 }

@@ -19,7 +19,7 @@
     "targets": ["nsis"],
     "homepage": "https://github.com/Project-Graphite/beacon",
     "copyright": "Copyright (c) 2026 Project Graphite contributors",
-    "shortDescription": "Every Claude Code session on your PC in one small panel.",
+    "shortDescription": "Watch Claude Code, Codex, Antigravity and GitHub Copilot sessions in one panel.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

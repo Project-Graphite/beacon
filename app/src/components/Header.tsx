@@ -59,8 +59,8 @@ export function Header({
         {pinned && (
           <button
             type="button"
-            aria-label="Hide until Claude is next active"
-            title="Pinned while Claude is active. Click to hide until Claude is next active"
+            aria-label="Hide until the next session activity"
+            title="Pinned during session activity. Click to hide until the next activity."
             onClick={onUnpin}
             className="press grid size-7 place-items-center rounded-field text-ink hover:bg-surface"
           >

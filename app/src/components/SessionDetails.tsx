@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { Session, SessionDetail } from '../beacon';
 import { formatTokens } from '../lib/format.ts';
 import { textLines } from '../lib/lines.ts';
@@ -15,15 +16,16 @@ interface SessionDetailsProps {
 }
 
 export function SessionDetails({ session, detail, open, onToggle }: SessionDetailsProps) {
+  const body = useId();
   const usage = session.usage;
   if (!detail?.last_message && usage?.status !== 'ok' && usage?.status !== 'unrecognized') return null;
   return (
     <section>
-      <TextButton aria-expanded={open} onClick={onToggle}>
-        <Icon name="chevron" className={`mr-1.5 size-3 transition-transform duration-200 ease-settle ${open ? 'rotate-90' : ''}`} />
+      <TextButton aria-expanded={open} aria-controls={body} onClick={onToggle}>
+        <Icon name="chevron" className={`mr-1.5 size-3 transition-transform duration-160 ease-settle ${open ? 'rotate-90' : ''}`} />
         More
       </TextButton>
-      <Collapse open={open}>
+      <Collapse id={body} open={open}>
         <div className="space-y-4 pt-2.5">
           {detail?.last_message && (
             <div>

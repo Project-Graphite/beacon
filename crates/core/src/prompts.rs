@@ -1,6 +1,6 @@
 use crate::preview::one_line;
 use crate::redact::redact;
-use crate::session::Session;
+use crate::session::{Provider, Session};
 use crate::state::SessionState;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
@@ -44,6 +44,9 @@ pub enum PromptPath {
 }
 
 pub fn prompt_path(session: &Session) -> Option<PromptPath> {
+    if session.provider != Provider::Claude {
+        return None;
+    }
     match session.state {
         SessionState::Ended => None,
         state if state.turn_running() => Some(PromptPath::AtTurnEnd),
@@ -97,6 +100,9 @@ pub fn stop_output(text: &str) -> Vec<u8> {
 
 impl Session {
     pub fn queue_prompt(&mut self, id: u64, text: &str, now_ms: u64) -> Result<PromptPath, String> {
+        if self.provider != Provider::Claude {
+            return Err("Send the prompt from the session's own app".to_string());
+        }
         let session_id = &self.session_id;
         let path = match prompt_path(self) {
             Some(path @ (PromptPath::AtTurnEnd | PromptPath::Wake)) => path,

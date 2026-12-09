@@ -27,6 +27,7 @@ pub enum Request {
     Acknowledge {
         session_id: String,
     },
+    AcknowledgeFinished,
     Dismiss {
         session_id: String,
     },

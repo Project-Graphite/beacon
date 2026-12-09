@@ -35,6 +35,8 @@ const IMAGE_SURFACES: [(&str, &str, Option<&str>); 7] = [
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Session {
     pub session_id: String,
+    #[serde(default)]
+    pub provider: Provider,
     pub state: SessionState,
     #[serde(default, skip_serializing_if = "is_false")]
     pub attention: bool,
@@ -117,6 +119,39 @@ pub struct Session {
     pub can_wake: bool,
 }
 
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Provider {
+    #[default]
+    Claude,
+    Codex,
+    Antigravity,
+    Copilot,
+    External,
+}
+
+impl Provider {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Antigravity => "antigravity",
+            Self::Copilot => "copilot",
+            Self::External => "agent",
+        }
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "claude" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
+            "antigravity" => Some(Self::Antigravity),
+            "copilot" => Some(Self::Copilot),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct McpRequest {
     pub server: String,
@@ -124,9 +159,24 @@ pub struct McpRequest {
 }
 
 impl Session {
+    pub fn is_visible_finished(&self) -> bool {
+        !self.dismissed && self.state == SessionState::Done
+    }
+
+    pub fn external_agent(&self) -> Option<&str> {
+        if self.provider != Provider::External {
+            return None;
+        }
+        self.session_id
+            .strip_prefix("agent:")?
+            .split_once(':')
+            .map(|(agent, _)| agent)
+    }
+
     pub fn new(session_id: &str, now_ms: u64) -> Session {
         Session {
             session_id: session_id.to_string(),
+            provider: Provider::Claude,
             state: SessionState::Starting,
             attention: false,
             overlays: Overlays::default(),
@@ -258,7 +308,19 @@ pub fn display_title(session: &Session) -> String {
     .flatten()
     .map(str::trim)
     .find(|name| !name.is_empty())
-    .map_or_else(|| session.session_id.chars().take(8).collect(), redact)
+    .map_or_else(
+        || {
+            session
+                .session_id
+                .rsplit(':')
+                .next()
+                .unwrap_or(&session.session_id)
+                .chars()
+                .take(8)
+                .collect()
+        },
+        redact,
+    )
 }
 
 fn is_derived_name(listed: &str, project: &str) -> bool {

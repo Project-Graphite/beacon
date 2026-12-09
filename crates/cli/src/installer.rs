@@ -111,7 +111,11 @@ pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
     );
     let _ = writeln!(report, "Helper:   {}", paths.helper_source.display());
     let _ = writeln!(report, "  copied to {}", helper.display());
-    report.push_str(&changes(paths, current.as_deref(), Some(&installed)));
+    report.push_str(&changes(
+        &paths.settings,
+        current.as_deref(),
+        Some(&installed),
+    ));
     let mut warnings: Vec<String> = managed_policy_findings(&paths.managed_dir)
         .into_iter()
         .map(|(_, finding)| finding)
@@ -135,19 +139,8 @@ pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
     let previous_copy = previous
         .as_ref()
         .map(|record| record.installed_copy_path.clone());
-    std::fs::create_dir_all(paths.bin()).context("cannot create the helper directory")?;
-    remove_retired_helpers(&paths.bin());
     std::fs::create_dir_all(paths.backups()).context("cannot create the backups directory")?;
-    let staged = helper.with_extension("exe.tmp");
-    std::fs::copy(&paths.helper_source, &staged).context(format_args!(
-        "cannot copy the helper to {}",
-        staged.display()
-    ))?;
-    if let Err(failure) = std::fs::rename(&staged, &helper) {
-        retire_helper(&helper, failure)?;
-        std::fs::rename(&staged, &helper)
-            .context(format_args!("cannot replace {}", helper.display()))?;
-    }
+    install_helper(&paths.helper_source, &helper)?;
     let (existed_before, backup_path, created, restore_point_written) = match previous {
         Some(previous) if std::fs::read(&previous.installed_copy_path).ok() == current => (
             previous.existed_before,
@@ -257,7 +250,11 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
         ));
     }
     let mut report = format!("Settings: {}\n", paths.settings.display());
-    report.push_str(&changes(paths, current.as_deref(), target.as_deref()));
+    report.push_str(&changes(
+        &paths.settings,
+        current.as_deref(),
+        target.as_deref(),
+    ));
     if helper.exists() {
         let _ = writeln!(report, "Helper:   {} will be deleted", helper.display());
     }
@@ -308,8 +305,8 @@ fn parsed(paths: &Paths, bytes: Option<&[u8]>) -> Result<(Map<String, Value>, Te
     }
 }
 
-fn changes(paths: &Paths, before: Option<&[u8]>, after: Option<&[u8]>) -> String {
-    let label = paths.settings.display().to_string();
+pub(crate) fn changes(path: &Path, before: Option<&[u8]>, after: Option<&[u8]>) -> String {
+    let label = path.display().to_string();
     match (before, after) {
         (Some(_), None) => {
             format!("{label} will be deleted: it did not exist before Beacon was installed.\n")
@@ -383,7 +380,7 @@ fn read_record(paths: &Paths) -> Result<Option<InstallRecord>, String> {
         .transpose()
 }
 
-fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
+pub(crate) fn read_optional(path: &Path) -> Result<Option<Vec<u8>>, String> {
     match std::fs::read(path) {
         Ok(bytes) => Ok(Some(bytes)),
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(None),
@@ -395,7 +392,7 @@ fn write_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::write(path, bytes).context(format_args!("cannot write {}", path.display()))
 }
 
-fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
+pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if let Some(parent) = path
         .parent()
         .filter(|parent| !parent.as_os_str().is_empty())
@@ -415,6 +412,25 @@ fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
             Path::new(&staged).display()
         ))?;
     std::fs::rename(&staged, path).context(format_args!("cannot replace {}", path.display()))
+}
+
+pub(crate) fn install_helper(source: &Path, helper: &Path) -> Result<(), String> {
+    let directory = helper
+        .parent()
+        .ok_or("the helper needs a parent directory")?;
+    std::fs::create_dir_all(directory).context("cannot create the helper directory")?;
+    remove_retired_helpers(directory);
+    let staged = helper.with_extension("exe.tmp");
+    std::fs::copy(source, &staged).context(format_args!(
+        "cannot copy the helper to {}",
+        staged.display()
+    ))?;
+    if let Err(failure) = std::fs::rename(&staged, helper) {
+        retire_helper(helper, failure)?;
+        std::fs::rename(&staged, helper)
+            .context(format_args!("cannot replace {}", helper.display()))?;
+    }
+    Ok(())
 }
 
 fn retire_helper(helper: &Path, failure: io::Error) -> Result<(), String> {
@@ -444,7 +460,7 @@ fn remove_retired_helpers(bin: &Path) {
     }
 }
 
-fn remove_if_present(path: &Path) -> Result<(), String> {
+pub(crate) fn remove_if_present(path: &Path) -> Result<(), String> {
     match std::fs::remove_file(path) {
         Err(error) if error.kind() != io::ErrorKind::NotFound => {
             Err(format!("cannot delete {}: {error}", path.display()))
@@ -460,7 +476,7 @@ fn same_path(recorded: &Path, settings: &Path) -> bool {
         .eq_ignore_ascii_case(settings.as_os_str())
 }
 
-fn unused_backup(directory: &Path, kind: &str) -> PathBuf {
+pub(crate) fn unused_backup(directory: &Path, kind: &str) -> PathBuf {
     let stamp = backup_stamp();
     let mut path = directory.join(format!("settings-{stamp}{kind}"));
     let mut attempt = 1;
@@ -478,7 +494,7 @@ fn backup_order(stem: &str) -> (&str, u32) {
     }
 }
 
-fn prune_backups(directory: &Path, kind: &str, referenced: &[Option<&Path>]) {
+pub(crate) fn prune_backups(directory: &Path, kind: &str, referenced: &[Option<&Path>]) {
     let mut backups: Vec<(String, PathBuf)> = std::fs::read_dir(directory)
         .into_iter()
         .flatten()

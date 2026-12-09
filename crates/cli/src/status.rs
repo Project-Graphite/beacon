@@ -1,6 +1,6 @@
 use crate::{Context, connect, platform};
 use beacon_cli::surface_label;
-use beacon_core::{Reply, Session, Snapshot, now_ms, one_line, redact, redact_json};
+use beacon_core::{Provider, Reply, Session, Snapshot, now_ms, one_line, redact, redact_json};
 use std::cmp::Reverse;
 use std::io::Write;
 use std::path::Path;
@@ -122,11 +122,35 @@ pub fn render(snapshot: &Snapshot, now: u64) -> String {
                 .iter()
                 .map(|session| {
                     vec![
-                        session.session_id.chars().take(SESSION_ID_CHARS).collect(),
+                        session
+                            .session_id
+                            .chars()
+                            .take(
+                                SESSION_ID_CHARS
+                                    + if session.provider == Provider::Claude {
+                                        0
+                                    } else {
+                                        session.provider.key().len()
+                                            + 1
+                                            + session
+                                                .external_agent()
+                                                .map_or(0, |agent| agent.len() + 1)
+                                    },
+                            )
+                            .collect(),
                         state_label(session),
                         one_line(&session.display_title, SESSION_NAME_CHARS),
                         one_line(&project_label(session), PROJECT_CHARS),
-                        surface_label(session.entrypoint.as_deref()).to_string(),
+                        match session.provider {
+                            Provider::Claude => surface_label(session.entrypoint.as_deref()),
+                            Provider::Codex => "Codex",
+                            Provider::Antigravity => "Antigravity",
+                            Provider::Copilot => "GitHub Copilot",
+                            Provider::External => {
+                                session.external_agent().unwrap_or("External agent")
+                            }
+                        }
+                        .to_string(),
                         session.activity.as_deref().map_or_else(
                             || "-".to_string(),
                             |activity| one_line(activity, ACTIVITY_CHARS),

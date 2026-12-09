@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { Step } from '../beacon';
 import { formatStepDuration } from '../lib/format.ts';
 import { recentSteps } from '../lib/steps.ts';
@@ -21,14 +21,17 @@ const stepRow = (step: Step) => (
 
 export function ActivityList({ steps }: { steps: Step[] }) {
   const [showEarlier, setShowEarlier] = useState(false);
+  const body = useId();
   const { earlier, recent } = recentSteps(steps);
   return (
     <section>
       <h3 className="mb-1.5 text-micro font-medium text-faint">Activity</h3>
-      {earlier.length > 0 && !showEarlier && (
-        <TextButton onClick={() => setShowEarlier(true)}>Show earlier ({earlier.length})</TextButton>
+      {earlier.length > 0 && (
+        <TextButton aria-expanded={showEarlier} aria-controls={body} onClick={() => setShowEarlier((open) => !open)}>
+          {showEarlier ? 'Hide earlier activity' : `Show earlier (${earlier.length})`}
+        </TextButton>
       )}
-      <Collapse open={showEarlier}>
+      <Collapse id={body} open={showEarlier}>
         <ol>{earlier.map(stepRow)}</ol>
       </Collapse>
       <ol>{recent.map(stepRow)}</ol>

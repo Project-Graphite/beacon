@@ -50,6 +50,32 @@ pub fn is_waiting_event(event: &str) -> bool {
     WAITING_EVENTS.contains(&event)
 }
 
+pub fn external_hook(tag: &str) -> Option<(&str, &str)> {
+    let (agent, event) = tag.strip_prefix("agent:")?.split_once(':')?;
+    if agent.len() > 32
+        || !agent.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        || !agent
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+        || matches!(agent, "claude" | "codex" | "antigravity" | "copilot")
+    {
+        return None;
+    }
+    matches!(
+        event,
+        "SessionStart"
+            | "UserPromptSubmit"
+            | "PreToolUse"
+            | "PostToolUse"
+            | "PostToolUseFailure"
+            | "Stop"
+            | "StopFailure"
+            | "Interrupt"
+            | "SessionEnd"
+    )
+    .then_some((agent, event))
+}
+
 pub fn home_dir() -> Option<PathBuf> {
     std::env::var_os(HOME_ENV)
         .filter(|home| !home.is_empty())

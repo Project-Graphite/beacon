@@ -2,7 +2,7 @@ mod platform;
 
 use beacon_protocol::{
     AUTOSTART_FILE, BACKGROUND_ARG, DOCTOR_EVENT, Endpoint, FORWARDED_ENV, HookReply, HookRequest,
-    LAUNCHING_FILE, STOP_WAITER_EVENT, VERSION, home_dir, is_waiting_event,
+    LAUNCHING_FILE, STOP_WAITER_EVENT, VERSION, external_hook, home_dir, is_waiting_event,
 };
 use std::fmt::Write as _;
 use std::io::{ErrorKind, Read, Write};
@@ -27,6 +27,9 @@ fn main() {
         return;
     };
     let event = event.to_string_lossy().into_owned();
+    if event.starts_with("antigravity:") || event.starts_with("copilot:") {
+        println!("{{}}");
+    }
     let sent = start_watchdog(started, reply_budget(&event));
     match forward(&event, started, sent) {
         Some(HookReply::Stdout(bytes)) => {
@@ -66,20 +69,32 @@ fn start_watchdog(started: Instant, reply_budget: Option<Duration>) -> Sender<()
 
 fn forward(event: &str, started: Instant, sent: Sender<()>) -> Option<HookReply> {
     let home = home_dir()?;
-    let Some(endpoint) = Endpoint::read(&home) else {
-        start_app(&home, event);
-        return None;
-    };
     let mut payload = Vec::new();
     std::io::stdin().read_to_end(&mut payload).ok()?;
-    let mut pipe = match platform::open_pipe(&endpoint.pipe_name, started + CONNECT_BUDGET) {
-        Ok(pipe) => pipe,
-        Err(error) => {
-            if error.kind() == ErrorKind::NotFound {
-                start_app(&home, event);
+    let mut tried_launch = false;
+    let (mut pipe, endpoint) = loop {
+        if let Some(endpoint) = Endpoint::read(&home) {
+            let connect_from = if tried_launch {
+                Instant::now()
+            } else {
+                started
+            };
+            match platform::open_pipe(&endpoint.pipe_name, connect_from + CONNECT_BUDGET) {
+                Ok(pipe) => break (pipe, endpoint),
+                Err(error) if error.kind() == ErrorKind::NotFound => {}
+                Err(_) => return None,
             }
+        }
+        if !tried_launch {
+            if !start_app(&home, event) || !event.contains(':') {
+                return None;
+            }
+            tried_launch = true;
+        }
+        if started.elapsed() >= SEND_BUDGET.saturating_sub(CONNECT_BUDGET) {
             return None;
         }
+        std::thread::sleep(Duration::from_millis(40));
     };
     let request = HookRequest {
         meta: meta_json(event).into_bytes(),
@@ -124,24 +139,36 @@ fn register_again(home: &Path, request: &HookRequest) -> Option<HookReply> {
     HookReply::read_from(&mut pipe).ok()
 }
 
-fn start_app(home: &Path, event: &str) {
-    let wanted = matches!(event, "SessionStart" | "UserPromptSubmit")
-        && std::env::var_os("CLAUDE_CODE_SESSION_ATTENDED").is_none_or(|attended| attended != "0");
+fn start_app(home: &Path, event: &str) -> bool {
+    let wanted = match event {
+        "codex:SessionStart"
+        | "codex:UserPromptSubmit"
+        | "copilot:SessionStart"
+        | "copilot:UserPromptSubmit"
+        | "antigravity:SessionStart"
+        | "antigravity:PreInvocation" => true,
+        "SessionStart" | "UserPromptSubmit" => {
+            std::env::var_os("CLAUDE_CODE_SESSION_ATTENDED").is_none_or(|attended| attended != "0")
+        }
+        _ => external_hook(event)
+            .is_some_and(|(_, event)| matches!(event, "SessionStart" | "UserPromptSubmit")),
+    };
     if !wanted {
-        return;
+        return false;
     }
     let Ok(app) = std::fs::read_to_string(home.join(AUTOSTART_FILE)) else {
-        return;
+        return false;
     };
     let throttle = home.join(LAUNCHING_FILE);
     let launched_lately = std::fs::metadata(&throttle)
         .and_then(|metadata| metadata.modified())
         .is_ok_and(|touched| touched.elapsed().is_ok_and(|age| age < LAUNCH_THROTTLE));
     if launched_lately {
-        return;
+        return true;
     }
     let _ = std::fs::write(&throttle, std::process::id().to_string());
     platform::start_detached(Path::new(app.trim()), BACKGROUND_ARG);
+    true
 }
 
 fn meta_json(event: &str) -> String {
