@@ -148,6 +148,13 @@ export function groupSessions(
   };
 }
 
+export const inBackground = (session: Session) =>
+  session.attended === false && !session.alerting && session.state !== 'ended';
+
+export function backgroundSessions(sessions: Session[]): Session[] {
+  return newestFirst(sessions.filter((session) => inBackground(session) && !session.dismissed));
+}
+
 export function crossedOff(sessions: Session[]): Session[] {
   return newestFirst(sessions.filter((session) => session.dismissed));
 }

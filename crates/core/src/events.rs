@@ -45,7 +45,11 @@ impl Meta {
     }
 
     pub fn unattended(&self) -> bool {
-        self.env("CLAUDE_CODE_SESSION_ATTENDED") == Some("0")
+        self.marked_unattended() || self.env("CLAUDE_CODE_SESSION_ATTENDED") == Some("0")
+    }
+
+    pub fn marked_unattended(&self) -> bool {
+        self.env("BEACON_UNATTENDED") == Some("1")
     }
 }
 

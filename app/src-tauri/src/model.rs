@@ -113,7 +113,7 @@ pub fn ordered_sessions(snapshot: &Snapshot) -> Vec<&Session> {
     let mut sessions: Vec<&Session> = snapshot
         .sessions
         .iter()
-        .filter(|session| session.state != SessionState::Ended && !session.dismissed)
+        .filter(|session| session.state != SessionState::Ended && foreground(session))
         .collect();
     sessions.sort_by(|a, b| (group(a), &a.session_id).cmp(&(group(b), &b.session_id)));
     sessions
@@ -166,7 +166,7 @@ pub fn tray_state(snapshot: Option<&Snapshot>) -> TrayState {
     let any = |state: SessionState| {
         sessions
             .iter()
-            .any(|session| session.state == state && !session.dismissed)
+            .any(|session| session.state == state && foreground(session))
     };
     if alerting > 0 {
         TrayState::Alerting(alerting)
@@ -194,7 +194,7 @@ pub fn tab_tone(snapshot: Option<&Snapshot>) -> TabTone {
         TabTone::Finished
     } else if sessions
         .iter()
-        .any(|session| session.state == SessionState::Working && !session.dismissed)
+        .any(|session| session.state == SessionState::Working && foreground(session))
     {
         TabTone::Working
     } else {
@@ -202,8 +202,12 @@ pub fn tab_tone(snapshot: Option<&Snapshot>) -> TabTone {
     }
 }
 
+fn foreground(session: &Session) -> bool {
+    !session.dismissed && (session.alerting || !session.unattended())
+}
+
 fn engaged(session: &Session) -> bool {
-    !session.dismissed
+    foreground(session)
         && matches!(
             mark_kind(session.state),
             Some(MarkKind::Starting | MarkKind::Working | MarkKind::NeedsInput | MarkKind::Stalled)
@@ -472,6 +476,25 @@ pub mod tests {
         assert_eq!(tab_tone(Some(&snapshot)), TabTone::Dormant);
         assert_eq!(tray_state(Some(&snapshot)), TrayState::Quiet);
         assert!(!claude_active(Some(&snapshot)));
+    }
+
+    #[test]
+    fn an_unattended_session_stays_off_the_marks_the_tab_and_the_tray_until_it_alerts() {
+        let unattended = |mut session: Session| {
+            session.attended = Some(false);
+            session
+        };
+        let quiet = snapshot(vec![unattended(session("w", SessionState::Working))]);
+        assert!(PillModel::from_snapshot(Some(&quiet)).marks.is_empty());
+        assert_eq!(tab_tone(Some(&quiet)), TabTone::Dormant);
+        assert_eq!(tray_state(Some(&quiet)), TrayState::Quiet);
+        assert!(!claude_active(Some(&quiet)));
+        let asking = snapshot(vec![unattended(session(
+            "a",
+            SessionState::NeedsPermission,
+        ))]);
+        assert_eq!(PillModel::from_snapshot(Some(&asking)).marks.len(), 1);
+        assert!(claude_active(Some(&asking)));
     }
 
     #[test]

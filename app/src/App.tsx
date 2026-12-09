@@ -66,7 +66,17 @@ import { promptBoxId } from './lib/prompts.ts';
 import { fullyShown, thumbFraction } from './lib/scroll.ts';
 import { firstRequestOf, keyTarget, requestId, requestQueue, requestsOf, resolutionNotices, type ResolutionNotice } from './lib/queue.ts';
 import { reuseEqual } from './lib/reuse.ts';
-import { cardId, crossedOff, findSession, groupSessions, sessionTabs, sessionTitle, type GroupEntries } from './lib/sessions.ts';
+import {
+  backgroundSessions,
+  cardId,
+  crossedOff,
+  findSession,
+  groupSessions,
+  inBackground,
+  sessionTabs,
+  sessionTitle,
+  type GroupEntries,
+} from './lib/sessions.ts';
 
 const NOTICE_MS = 4000;
 const TOAST_MS = 6000;
@@ -98,6 +108,7 @@ export function App() {
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [endedOpen, setEndedOpen] = useState(false);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   const [endedList, setEndedList] = useState<Session[] | null>(null);
   const [crossedOpen, setCrossedOpen] = useState(false);
   const [listening, setListening] = useState(false);
@@ -234,7 +245,8 @@ export function App() {
 
   const sessions = snapshot?.sessions ?? NO_SESSIONS;
   const filtering = isFiltering(query);
-  const { groups: allGroups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions, groupEntries.current), [sessions]);
+  const foreground = useMemo(() => sessions.filter((session) => !inBackground(session)), [sessions]);
+  const { groups: allGroups, ended: recentlyEnded } = useMemo(() => groupSessions(foreground, groupEntries.current), [foreground]);
   const groups = useMemo(
     () => allGroups.map((group) => ({ ...group, sessions: filterSessions(group.sessions, query) })).filter((group) => group.sessions.length > 0),
     [allGroups, query],
@@ -246,12 +258,14 @@ export function App() {
   }, [endedList, recentlyEnded, sessions]);
   const ended = useMemo(() => filterSessions(allEnded, query), [allEnded, query]);
   const endedShown = endedOpen || filtering;
-  const listed = useMemo(() => sessions.filter((session) => !session.dismissed), [sessions]);
+  const listed = useMemo(() => foreground.filter((session) => !session.dismissed), [foreground]);
+  const background = useMemo(() => filterSessions(backgroundSessions(sessions), query), [sessions, query]);
+  const backgroundShown = backgroundOpen || filtering;
   const endedKey = `${snapshot?.ended_count ?? 0}:${recentlyEnded.map((session) => session.session_id)}`;
   const crossed = useMemo(() => filterSessions(crossedOff(sessions), query), [sessions, query]);
   const cost = useMemo(() => dayCost(sessions, Date.now()), [sessions]);
-  const listOrder = [...groups.flatMap((group) => group.sessions), ...ended];
-  const visible = [...groups.flatMap((group) => group.sessions), ...(endedShown ? ended : [])];
+  const listOrder = [...groups.flatMap((group) => group.sessions), ...background, ...ended];
+  const visible = [...groups.flatMap((group) => group.sessions), ...(backgroundShown ? background : []), ...(endedShown ? ended : [])];
   const openSession = findSession(sessions, ended, openId);
   const queue = requestQueue(snapshot?.pending ?? []);
   const keyState = { openSession: openSession ?? null, selectedId, visible, queue, chosenRequestId };
@@ -285,6 +299,7 @@ export function App() {
     view.key === 'list'
       ? [
           ...groups.map((group) => `${group.label}:${group.sessions.map((session) => session.session_id)}`),
+          `background:${background.map((session) => session.session_id)}`,
           `ended:${ended.map((session) => session.session_id)}`,
           `crossed:${crossed.map((session) => session.session_id)}`,
           queue.map((request) => request.id),
@@ -704,7 +719,7 @@ export function App() {
         <FilterField
           open={filterOpen}
           query={query}
-          matches={groups.reduce((count, group) => count + group.sessions.length, ended.length + crossed.length)}
+          matches={groups.reduce((count, group) => count + group.sessions.length, background.length + ended.length + crossed.length)}
           onChange={setQuery}
           onClose={closeFilter}
           onMove={moveSelection}
@@ -723,13 +738,16 @@ export function App() {
             </OutlineButton>
           </EmptyState>
         )}
-        {filtering && groups.length === 0 && ended.length === 0 && crossed.length === 0 && snapshot && snapshot.sessions.length > 0 && (
+        {filtering && groups.length === 0 && background.length === 0 && ended.length === 0 && crossed.length === 0 && snapshot && snapshot.sessions.length > 0 && (
           <EmptyState title="No matching sessions" detail={`Nothing matches "${query.trim()}".`}>
             <OutlineButton onClick={closeFilter}>Clear filter</OutlineButton>
           </EmptyState>
         )}
         <SessionList
           groups={groups}
+          background={background}
+          backgroundOpen={backgroundShown}
+          onToggleBackground={() => setBackgroundOpen((open) => !open)}
           ended={ended}
           endedCount={snapshot?.ended_count ?? 0}
           crossed={crossed}

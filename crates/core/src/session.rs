@@ -169,6 +169,10 @@ impl Session {
         !self.dismissed && self.state == SessionState::Done
     }
 
+    pub fn unattended(&self) -> bool {
+        self.attended == Some(false)
+    }
+
     pub fn set_transcript(&mut self, transcript: String) {
         self.account = (self.provider == Provider::Claude)
             .then(|| accounts::name_from_transcript(&transcript))
@@ -250,7 +254,8 @@ impl Session {
         if self.attention && !self.state.needs_attention() {
             self.snoozed_until_ms = None;
         }
-        self.attention = self.state.needs_attention();
+        self.attention =
+            self.state.needs_input() || (!self.unattended() && self.state.needs_attention());
         if self.state == SessionState::Ended {
             self.ended_ms.get_or_insert(now_ms);
         } else {

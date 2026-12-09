@@ -865,7 +865,9 @@ impl Engine {
         if claude && let Some(entrypoint) = meta.env("CLAUDE_CODE_ENTRYPOINT") {
             session.entrypoint = Some(entrypoint.to_string());
         }
-        if claude && let Some(attended) = meta.env("CLAUDE_CODE_SESSION_ATTENDED") {
+        if meta.marked_unattended() {
+            session.attended = Some(false);
+        } else if claude && let Some(attended) = meta.env("CLAUDE_CODE_SESSION_ATTENDED") {
             session.attended = Some(attended != "0");
         }
         let pid = claude
