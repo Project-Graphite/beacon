@@ -41,10 +41,7 @@ fn named(setting: *const u16, expected: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn wide(text: &str) -> Vec<u16> {
-        text.encode_utf16().chain([0]).collect()
-    }
+    use crate::platform::wide;
 
     #[test]
     fn a_missing_theme_value_is_light_like_the_windows_default() {

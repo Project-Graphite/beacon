@@ -1,4 +1,4 @@
-use super::bitmap;
+use super::{bitmap, wide};
 use crate::raster::{TextMask, TextRasterizer};
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -36,10 +36,6 @@ impl TextRasterizer for GdiText {
         cache.insert(key, mask.clone());
         mask
     }
-}
-
-fn wide(text: &str) -> Vec<u16> {
-    text.encode_utf16().chain([0]).collect()
 }
 
 fn empty() -> TextMask {
