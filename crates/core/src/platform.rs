@@ -7,8 +7,9 @@ use std::path::Path;
 use std::ptr::{null, null_mut};
 use std::time::{Duration, Instant};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_PIPE_BUSY, FILETIME,
-    GetLastError, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree, WAIT_TIMEOUT,
+    CloseHandle, ERROR_ACCESS_DENIED, ERROR_ALREADY_EXISTS, ERROR_INSUFFICIENT_BUFFER,
+    ERROR_PIPE_BUSY, FILETIME, GetLastError, HANDLE, HWND, INVALID_HANDLE_VALUE, LPARAM, LocalFree,
+    MAX_PATH, WAIT_TIMEOUT,
 };
 use windows_sys::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
@@ -196,18 +197,26 @@ pub fn process_image_path(pid: u32) -> io::Result<String> {
     if process.is_null() {
         return Err(io::Error::last_os_error());
     }
-    let mut buffer = vec![0u16; 32_768];
+    let queried = match query_image_path(process, &mut [0u16; MAX_PATH as usize]) {
+        Err(error) if error.raw_os_error() == Some(ERROR_INSUFFICIENT_BUFFER as i32) => {
+            query_image_path(process, &mut vec![0u16; 32_768])
+        }
+        queried => queried,
+    };
+    unsafe { CloseHandle(process) };
+    queried
+}
+
+fn query_image_path(process: HANDLE, buffer: &mut [u16]) -> io::Result<String> {
     let mut length = buffer.len() as u32;
-    let queried = check(unsafe {
+    check(unsafe {
         QueryFullProcessImageNameW(
             process,
             PROCESS_NAME_WIN32,
             buffer.as_mut_ptr(),
             &mut length,
         )
-    });
-    unsafe { CloseHandle(process) };
-    queried?;
+    })?;
     Ok(String::from_utf16_lossy(&buffer[..length as usize]))
 }
 
@@ -325,15 +334,7 @@ fn text_until_nul(units: &[u16]) -> String {
     String::from_utf16_lossy(&units[..length])
 }
 
-pub fn processes() -> io::Result<Vec<Process>> {
-    process_snapshot(true)
-}
-
 pub fn process_parents() -> io::Result<Vec<Process>> {
-    process_snapshot(false)
-}
-
-fn process_snapshot(with_image_paths: bool) -> io::Result<Vec<Process>> {
     let snapshot = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
     if snapshot == INVALID_HANDLE_VALUE {
         return Err(io::Error::last_os_error());
@@ -349,11 +350,7 @@ fn process_snapshot(with_image_paths: bool) -> io::Result<Vec<Process>> {
             pid: entry.th32ProcessID,
             parent_pid: entry.th32ParentProcessID,
             image_name: text_until_nul(&entry.szExeFile),
-            image_path: if with_image_paths {
-                process_image_path(entry.th32ProcessID).unwrap_or_default()
-            } else {
-                String::new()
-            },
+            image_path: String::new(),
         });
         listed = unsafe { Process32NextW(snapshot, &mut entry) } != 0;
     }
@@ -489,22 +486,18 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_parent_snapshot_has_the_same_tree_without_image_paths() {
+    fn the_parent_snapshot_has_no_image_paths_and_one_is_read_on_demand() {
         let own_pid = std::process::id();
-        let find = |processes: &[Process]| {
-            processes
-                .iter()
-                .find(|process| process.pid == own_pid)
-                .cloned()
-                .unwrap()
-        };
-        let full = find(&processes().unwrap());
-        let parents = find(&process_parents().unwrap());
-        assert!(!full.image_path.is_empty());
-        assert!(parents.image_path.is_empty());
-        assert_eq!(
-            (parents.parent_pid, parents.image_name),
-            (full.parent_pid, full.image_name)
+        let own = process_parents()
+            .unwrap()
+            .into_iter()
+            .find(|process| process.pid == own_pid)
+            .unwrap();
+        assert!(own.image_path.is_empty());
+        let path = process_image_path(own_pid).unwrap();
+        assert!(
+            path.to_lowercase()
+                .ends_with(&own.image_name.to_lowercase())
         );
     }
 }

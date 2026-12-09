@@ -175,8 +175,6 @@ fn rejected(reason: String) -> impl FnOnce(serde_json::Error) -> Rejected {
 }
 
 pub fn parse(meta: &Meta, payload: &[u8]) -> Result<Parsed, Rejected> {
-    let mut value: Value =
-        serde_json::from_slice(payload).map_err(rejected("payload is not JSON".to_string()))?;
     let (provider, namespace, event) = match meta.event.split_once(':') {
         None => (Provider::Claude, "", meta.event.as_str()),
         Some(("codex", event)) => (Provider::Codex, "codex", event),
@@ -192,11 +190,28 @@ pub fn parse(meta: &Meta, payload: &[u8]) -> Result<Parsed, Rejected> {
             (Provider::External, &meta.event[..6 + agent.len()], event)
         }
     };
-    if provider != Provider::Claude {
-        normalize(provider, event, &mut value)?;
+    let normalized = (provider != Provider::Claude)
+        .then(|| {
+            let mut value: Value = serde_json::from_slice(payload)
+                .map_err(rejected("payload is not JSON".to_string()))?;
+            normalize(provider, event, &mut value)?;
+            Ok(value)
+        })
+        .transpose()?;
+    let mut common = match &normalized {
+        Some(value) => Common::deserialize(value),
+        None => serde_json::from_slice(payload),
     }
-    let mut common = Common::deserialize(&value)
-        .map_err(rejected("payload lacks the common fields".to_string()))?;
+    .map_err(|error| {
+        rejected(
+            if error.is_data() {
+                "payload lacks the common fields"
+            } else {
+                "payload is not JSON"
+            }
+            .to_string(),
+        )(error)
+    })?;
     if provider != Provider::Claude {
         if common.session_id.trim().is_empty() {
             return Err(Rejected {
@@ -220,7 +235,11 @@ pub fn parse(meta: &Meta, payload: &[u8]) -> Result<Parsed, Rejected> {
             detail: None,
         });
     }
-    let event = Event::deserialize(&value).map_err(rejected(format!(
+    let event = match &normalized {
+        Some(value) => Event::deserialize(value),
+        None => serde_json::from_slice(payload),
+    }
+    .map_err(rejected(format!(
         "{} payload is malformed",
         common.hook_event_name
     )))?;

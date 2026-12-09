@@ -279,10 +279,16 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    write_replacing(path, bytes, true)
+}
+
+fn write_replacing(path: &Path, bytes: &[u8], durable: bool) -> io::Result<()> {
     let temporary = path.with_extension("tmp");
     let mut file = std::fs::File::create(&temporary)?;
     file.write_all(bytes)?;
-    file.sync_all()?;
+    if durable {
+        file.sync_all()?;
+    }
     drop(file);
     std::fs::rename(&temporary, path)
 }
@@ -832,7 +838,7 @@ async fn persist(shared: Rc<Shared>, home: PathBuf) -> io::Result<()> {
         sleep(PERSIST_DEBOUNCE).await;
         changes.borrow_and_update();
         let state = shared.engine.borrow().persisted_state()?;
-        if let Err(error) = write_atomic(&path, &state) {
+        if let Err(error) = write_replacing(&path, &state, false) {
             shared.engine.borrow().log.warn(format_args!(
                 "cannot write state.json, trying again on the next change: {error}"
             ));

@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import type { AccountUsage, Session } from '../beacon';
-import { summary, summaryParts, type QueuePlace } from '../lib/sessions.ts';
+import { summaryParts, type QueuePlace } from '../lib/sessions.ts';
 import { Icon } from './Icon';
 import { RollingNumber } from './RollingNumber';
 import { SnoozeMenu } from './SnoozeMenu';
@@ -37,7 +37,6 @@ export function Header({
   return (
     <header className="relative z-20 flex h-11 shrink-0 items-center gap-2 border-b border-line-soft pr-2 pl-4">
       <p
-        aria-label={summary(sessions, queue)}
         title={queue && queue.total > 1 ? 'Tab and Shift+Tab move between requests' : undefined}
         className="min-w-0 truncate text-muted"
       >

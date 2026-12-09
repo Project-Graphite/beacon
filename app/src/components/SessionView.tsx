@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { cachedDetail, getDetail, type PendingDecision, type Session, type SessionDetail } from '../beacon';
 import { errorText } from '../lib/format.ts';
 import { reservedDetailHeight } from '../lib/steps.ts';
@@ -47,6 +47,8 @@ interface SessionViewProps {
   run: (action: Promise<unknown>) => void;
 }
 
+const DETAIL_REFRESH_MS = 500;
+
 export function SessionView({
   session,
   tabs,
@@ -67,19 +69,25 @@ export function SessionView({
 }: SessionViewProps) {
   const [detail, setDetail] = useState<SessionDetail | null>(() => cachedDetail(session.session_id));
   const [failure, setFailure] = useState<string | null>(null);
+  const fetchedAt = useRef(0);
 
   useEffect(() => {
     let current = true;
-    getDetail(session.session_id).then(
-      (loaded) => {
-        if (!current) return;
-        setDetail(loaded);
-        setFailure(null);
-      },
-      (error) => current && setFailure(errorText(error)),
-    );
+    const wait = cachedDetail(session.session_id) ? Math.max(0, fetchedAt.current + DETAIL_REFRESH_MS - Date.now()) : 0;
+    const timer = window.setTimeout(() => {
+      fetchedAt.current = Date.now();
+      getDetail(session.session_id).then(
+        (loaded) => {
+          if (!current) return;
+          setDetail(loaded);
+          setFailure(null);
+        },
+        (error) => current && setFailure(errorText(error)),
+      );
+    }, wait);
     return () => {
       current = false;
+      window.clearTimeout(timer);
     };
   }, [session.session_id, session.event_count]);
 

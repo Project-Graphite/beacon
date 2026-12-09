@@ -185,10 +185,40 @@ pub fn percent_encode(text: &str) -> String {
         .collect()
 }
 
+fn processes_for(sessions: &[Session]) -> io::Result<Vec<Process>> {
+    let mut processes = platform::process_parents()?;
+    let lineage_pids: HashSet<u32> = sessions
+        .iter()
+        .filter_map(|session| session.claude_pid)
+        .flat_map(|pid| lineage(pid, &processes))
+        .map(|process| process.pid)
+        .collect();
+    let fill = |processes: &mut [Process], wanted: &dyn Fn(&Process) -> bool| {
+        for process in processes.iter_mut().filter(|process| wanted(process)) {
+            process.image_path = platform::process_image_path(process.pid).unwrap_or_default();
+        }
+    };
+    fill(&mut processes, &|process| {
+        lineage_pids.contains(&process.pid)
+    });
+    let detached = sessions.iter().any(|session| {
+        session.entrypoint.as_deref() == Some(DESKTOP_ENTRYPOINT)
+            && lineage(session.claude_pid.unwrap_or_default(), &processes)
+                .first()
+                .is_some_and(|claude| path_contains(&claude.image_path, DESKTOP_CLI_DIR))
+    });
+    if detached {
+        fill(&mut processes, &|process| {
+            !lineage_pids.contains(&process.pid)
+        });
+    }
+    Ok(processes)
+}
+
 pub fn locate(session: &Session) -> io::Result<Option<Target>> {
     Ok(resolve(
         session,
-        &platform::processes()?,
+        &processes_for(std::slice::from_ref(session))?,
         &platform::top_level_windows(),
     ))
 }
@@ -196,7 +226,7 @@ pub fn locate(session: &Session) -> io::Result<Option<Target>> {
 pub fn foreground_sessions(sessions: &[Session]) -> io::Result<Vec<String>> {
     Ok(sessions_in_foreground(
         sessions,
-        &platform::processes()?,
+        &processes_for(sessions)?,
         &platform::top_level_windows(),
         platform::foreground_window(),
     )

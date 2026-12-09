@@ -526,21 +526,80 @@ fn reinstalling_without_a_record_never_restores_beacon_on_uninstall() {
     assert!(!settings::has_beacon(&settings));
 }
 
-#[test]
-fn uninstall_refuses_a_record_for_another_settings_file() {
-    let case = case("realistic");
-    case.install();
-    let other = Paths {
+fn other_account(case: &Case) -> Paths {
+    Paths {
         settings: case.paths.settings.with_file_name("other.json"),
         home: case.paths.home.clone(),
         helper_source: case.paths.helper_source.clone(),
         managed_dir: case.paths.managed_dir.clone(),
-    };
+    }
+}
+
+#[test]
+fn uninstalling_an_account_with_no_record_leaves_the_other_accounts_install() {
+    let case = case("realistic");
+    case.install();
+    let other = other_account(&case);
     assert!(
         uninstall(&other, true)
-            .unwrap_err()
-            .starts_with("install.json records")
+            .unwrap()
+            .starts_with("Beacon is not installed for")
     );
+    assert_eq!(case.settings(), Some(case.golden("realistic")));
+    assert!(case.paths.helper().exists());
+    assert!(read_record(&case.paths).unwrap().is_some());
+}
+
+#[test]
+fn each_account_keeps_its_own_record_and_the_helper_stays_until_the_last_uninstall() {
+    let case = case("realistic");
+    let other = other_account(&case);
+    std::fs::write(&other.settings, b"{}").unwrap();
+    case.install();
+    install(&other, true).unwrap();
+    assert_eq!(read_records(&case.paths).unwrap().len(), 2);
+    case.uninstall();
+    assert_eq!(case.settings(), case.input);
+    assert!(case.paths.helper().exists());
+    assert!(read_record(&case.paths).unwrap().is_none());
+    assert!(read_record(&other).unwrap().is_some());
+    uninstall(&other, true).unwrap();
+    assert_eq!(std::fs::read(&other.settings).unwrap(), b"{}");
+    assert!(!case.paths.helper().exists());
+    assert!(!case.paths.record().exists());
+}
+
+#[test]
+fn a_record_written_as_a_single_object_is_still_read_and_migrated_to_a_list() {
+    let case = case("realistic");
+    case.install();
+    let record = read_record(&case.paths).unwrap().unwrap();
+    std::fs::write(
+        case.paths.record(),
+        serde_json::to_vec_pretty(&record).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(read_record(&case.paths).unwrap(), Some(record));
+    case.install();
+    assert!(
+        serde_json::from_slice::<Value>(&std::fs::read(case.paths.record()).unwrap())
+            .unwrap()
+            .is_array()
+    );
+    case.uninstall();
+    assert_eq!(case.settings(), case.input);
+}
+
+#[test]
+fn install_and_uninstall_keep_a_hardlinked_settings_file_linked() {
+    let case = case("realistic");
+    let sibling = case.paths.settings.with_file_name("sibling.json");
+    std::fs::hard_link(&case.paths.settings, &sibling).unwrap();
+    case.install();
+    assert_eq!(std::fs::read(&sibling).unwrap(), case.golden("realistic"));
+    case.uninstall();
+    assert_eq!(Some(std::fs::read(&sibling).unwrap()), case.input);
+    assert_eq!(case.settings(), case.input);
 }
 
 #[test]

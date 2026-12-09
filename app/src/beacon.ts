@@ -305,10 +305,13 @@ export interface OpenedEvent {
 const initial = (window as unknown as { __BEACON_INITIAL__: InitialData }).__BEACON_INITIAL__;
 export const initialSnapshot = initial.snapshot && snapshotFrom(initial.snapshot);
 export const initialUi = uiSettings(initial.ui);
+const DETAIL_CACHE_LIMIT = 20;
 const details = new Map<string, SessionDetail>();
 export const getDetail = (sessionId: string) =>
   invoke<SessionDetail>('get_detail', { sessionId }).then((detail) => {
+    details.delete(sessionId);
     details.set(sessionId, detail);
+    if (details.size > DETAIL_CACHE_LIMIT) details.delete(details.keys().next().value!);
     return detail;
   });
 export const getEnded = () => invoke<WireSession[]>('get_ended').then((ended) => ended.map(withDefaults));
