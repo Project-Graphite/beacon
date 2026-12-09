@@ -1,15 +1,17 @@
 use crate::account::AccountUsage;
+use crate::accounts;
 use crate::config::Config;
 use crate::control::{
-    Decision, PendingDecision, Reply, Request, Resolution, ResolvedDecision, SessionDetail,
+    Decision, Notice, PendingDecision, Reply, Request, Resolution, ResolvedDecision, SessionDetail,
     Snapshot, TimelineEntry,
 };
 use crate::events::{self, Common, Event, Meta, ToolUse};
 use crate::focus::Host;
+use crate::history::{History, archive};
 use crate::lister::ListedSession;
 use crate::log::{Logger, now_ms};
 use crate::platform::{ProcessWatch, process_alive, process_image_path};
-use crate::preview::input_preview;
+use crate::preview::{input_preview, one_line};
 use crate::progress::{LABEL_CHARS, StepKind, step_kind};
 use crate::prompts::{PromptPath, UNDELIVERED_REASON, followup, stop_output};
 use crate::redact::redact;
@@ -38,6 +40,10 @@ const ENDED_IN_SNAPSHOT: usize = 5;
 const TIMELINE_KEPT: usize = 60;
 const LISTINGS_MISSED_BEFORE_ENDING: u32 = 2;
 const LAST_MESSAGE_BYTES: usize = 64 * 1024;
+const HISTORY_ROWS_MAX: usize = 5000;
+const NOTICES_KEPT: usize = 16;
+const NOTICE_TITLE_CHARS: usize = 80;
+const NOTICE_MESSAGE_CHARS: usize = 300;
 const USAGE_EVENTS: [&str; 4] = ["Stop", "SubagentStop", "PostToolBatch", "SessionEnd"];
 const LOCATION_EVENTS: [&str; 3] = ["SessionStart", "UserPromptSubmit", "Stop"];
 const FOLLOWUP_DELIVERED: &str = "Follow-up delivered from Beacon";
@@ -135,6 +141,9 @@ pub struct Engine {
     next_waiter_id: u64,
     reconcile_wanted: bool,
     delivery: Option<PromptDelivery>,
+    history: History,
+    notices: VecDeque<Notice>,
+    next_notice_id: u64,
 }
 
 impl Engine {
@@ -173,6 +182,9 @@ impl Engine {
             next_waiter_id: 1,
             reconcile_wanted: false,
             delivery: None,
+            history: History::in_memory(),
+            notices: VecDeque::new(),
+            next_notice_id: 1,
         };
         engine.prune_ended(now_ms());
         engine.settle_snoozes(now_ms());
@@ -206,6 +218,13 @@ impl Engine {
                 listed_name: session.listed_name.as_deref().map(title_line),
                 last_message_preview: session.last_message_preview.as_deref().map(redact),
                 last_error: session.last_error.as_deref().map(redact),
+                account: session.account.or_else(|| {
+                    session
+                        .transcript_path
+                        .as_deref()
+                        .filter(|_| session.provider == Provider::Claude)
+                        .and_then(accounts::name_from_transcript)
+                }),
                 mcp_request: session.mcp_request.map(|request| McpRequest {
                     message: redact(&request.message),
                     ..request
@@ -224,6 +243,43 @@ impl Engine {
             sessions: self.sessions.values().cloned().collect(),
             snoozed_until_ms: self.snoozed_until_ms,
         })?)
+    }
+
+    pub fn set_history(&mut self, history: History) {
+        self.history = history;
+        self.archive_ended();
+    }
+
+    pub fn notify(&mut self, title: Option<&str>, message: &str) -> Result<(), String> {
+        let message = one_line(message.trim(), NOTICE_MESSAGE_CHARS);
+        if message.is_empty() {
+            return Err("a notification needs a message".to_string());
+        }
+        if self.notices.len() == NOTICES_KEPT {
+            self.notices.pop_front();
+        }
+        self.notices.push_back(Notice {
+            id: self.next_notice_id,
+            title: title
+                .map(|title| one_line(title.trim(), NOTICE_TITLE_CHARS))
+                .filter(|title| !title.is_empty()),
+            message,
+        });
+        self.next_notice_id += 1;
+        self.changed();
+        Ok(())
+    }
+
+    pub fn latest_notice_id(&self) -> u64 {
+        self.next_notice_id - 1
+    }
+
+    pub fn notices_after(&self, id: u64) -> Vec<Notice> {
+        self.notices
+            .iter()
+            .filter(|notice| notice.id > id)
+            .cloned()
+            .collect()
     }
 
     pub fn watch_changes(&self) -> watch::Receiver<u64> {
@@ -340,6 +396,12 @@ impl Engine {
                     ..Reply::ok()
                 };
             }
+            Request::History { limit } => {
+                return Reply {
+                    history: Some(self.history.newest_first(limit.min(HISTORY_ROWS_MAX))),
+                    ..Reply::ok()
+                };
+            }
             Request::Detail { session_id } => {
                 return self
                     .detail(&session_id)
@@ -378,6 +440,7 @@ impl Engine {
             }
             Request::CancelPrompt { id } => self.cancel_prompt(id),
             Request::Subscribe
+            | Request::Notify { .. }
             | Request::RefreshUsage
             | Request::SetConfig { .. }
             | Request::Shutdown => Err("this request is handled by the server".to_string()),
@@ -550,7 +613,7 @@ impl Engine {
         else {
             return;
         };
-        session.transcript_path = Some(transcript.clone());
+        session.set_transcript(transcript.clone());
         self.usage_wanted.insert(session_id.to_string(), transcript);
         self.changed();
     }
@@ -791,8 +854,8 @@ impl Engine {
         }
         let transcript_changed =
             common.transcript_path.is_some() && common.transcript_path != session.transcript_path;
-        if transcript_changed {
-            session.transcript_path = common.transcript_path;
+        if transcript_changed && let Some(transcript) = common.transcript_path {
+            session.set_transcript(transcript);
         }
         let reads_usage =
             transcript_changed || USAGE_EVENTS.contains(&common.hook_event_name.as_str());
@@ -1676,7 +1739,20 @@ impl Engine {
         self.changed_at(now_ms());
     }
 
+    fn archive_ended(&mut self) {
+        for session in self.sessions.values_mut() {
+            if let Some(entry) = archive(session)
+                && let Err(error) = self.history.append(entry)
+            {
+                self.log.warn(format_args!(
+                    "cannot append to the session history: {error}"
+                ));
+            }
+        }
+    }
+
     fn changed_at(&mut self, now: u64) {
+        self.archive_ended();
         self.prune_ended(now);
         self.settle_snoozes(now);
         self.settle_sessions();

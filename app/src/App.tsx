@@ -4,18 +4,23 @@ import {
   acknowledge,
   appInfo,
   cachedAppInfo,
+  cachedHistory,
   cachedDetail,
   cachedHooksStatus,
   cachedOverlay,
+  clearAlerts,
   closePanel,
   dismiss,
+  getAlerts,
   getDetail,
   getEnded,
+  getHistory,
   getOverlay,
   hooksStatus,
   initialSnapshot,
   initialUi,
   jump,
+  onAlerts,
   onClosing,
   onOpened,
   onOpenSettings,
@@ -24,14 +29,19 @@ import {
   setUiSettings,
   snooze,
   undismiss,
+  unsnooze,
+  type AlertEntry,
   type Opened,
   type OpenedEvent,
   type Session,
   type Snapshot,
   type UiSettings,
 } from './beacon';
+import { AlertsView } from './components/AlertsView';
 import { EmptyState } from './components/EmptyState';
+import { FILTER_ID, FilterField } from './components/FilterField';
 import { Header } from './components/Header';
+import { HistoryView } from './components/HistoryView';
 import { OutlineButton } from './components/OutlineButton';
 import { SessionList } from './components/SessionList';
 import { SessionRow } from './components/SessionRow';
@@ -43,20 +53,23 @@ import { RequestGate } from './hooks/useDecision.ts';
 import { offsetWithin, useListMotion } from './hooks/useListMotion.ts';
 import { PanelFit, usePanelHeight } from './hooks/usePanelHeight.ts';
 import { settledSince, useSettled } from './hooks/useSettled.ts';
+import { dayCost } from './lib/cost.ts';
 import { toggleOpen } from './lib/disclosure.ts';
+import { filterSessions, isFiltering } from './lib/filter.ts';
 import { errorText } from './lib/format.ts';
+import { HISTORY_LIMIT } from './lib/history.ts';
 import { jumpReport, type JumpReport } from './lib/jump.ts';
 import { decideKey, keyFocus, type FocusKind } from './lib/keys.ts';
 import { entryOffset } from './lib/panel.ts';
 import { promptBoxId } from './lib/prompts.ts';
 import { fullyShown, thumbFraction } from './lib/scroll.ts';
-import { keyTarget, requestId, requestQueue, requestsOf, resolutionNotices, type ResolutionNotice } from './lib/queue.ts';
+import { firstRequestOf, keyTarget, requestId, requestQueue, requestsOf, resolutionNotices, type ResolutionNotice } from './lib/queue.ts';
 import { reuseEqual } from './lib/reuse.ts';
 import { cardId, crossedOff, findSession, groupSessions, sessionTabs, sessionTitle, type GroupEntries } from './lib/sessions.ts';
 import { flashRow } from './motion.ts';
 
 const NOTICE_MS = 4000;
-const HIDDEN_NOTICE_MS = 6000;
+const TOAST_MS = 6000;
 const SCROLL_IDLE_MS = 800;
 const PRELOAD_WAIT_MS = 150;
 const DETAIL_PREFIX = 'detail:';
@@ -92,13 +105,18 @@ export function App() {
   const [notices, setNotices] = useState<ResolutionNotice[]>([]);
   const [arrival, setArrival] = useState<{ id: number; text: string } | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [alerts, setAlerts] = useState<AlertEntry[] | null>(null);
   const [ui, setUi] = useState<UiSettings>(initialUi);
   const [closing, setClosing] = useState(false);
   const [viewReset, setViewReset] = useState(0);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [query, setQuery] = useState('');
   const [moreOpen, setMoreOpen] = useState<string[]>([]);
   const [settingsParts, setSettingsParts] = useState<SettingsPart[]>([]);
-  const [hidden, setHidden] = useState<{ sessionId: string; title: string } | null>(null);
-  const hiddenTimer = useRef(0);
+  const [toast, setToast] = useState<{ subject: string; message: string; undoIds: string[] | null } | null>(null);
+  const toastTimer = useRef(0);
   const onKey = useRef<((event: KeyboardEvent) => void) | null>(null);
   const groupEntries = useRef<GroupEntries>(new Map());
   const panel = useRef<HTMLElement>(null);
@@ -114,7 +132,7 @@ export function App() {
   const opening = useRef<string | null>(null);
   const shownView = useRef('list');
 
-  useEffect(() => () => window.clearTimeout(hiddenTimer.current), []);
+  useEffect(() => () => window.clearTimeout(toastTimer.current), []);
 
   const fail = useCallback((error: unknown) => setFailure(errorText(error)), []);
 
@@ -168,6 +186,8 @@ export function App() {
         opening.current = null;
         setOpenId(null);
         setSettingsOpen(false);
+        setAlertsOpen(false);
+        setHistoryOpen(false);
         if (shownView.current !== 'list') setViewReset((count) => count + 1);
       }
       shown.current = true;
@@ -213,23 +233,35 @@ export function App() {
   }, []);
 
   const sessions = snapshot?.sessions ?? NO_SESSIONS;
-  const { groups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions, groupEntries.current), [sessions]);
-  const ended = useMemo(() => {
+  const filtering = isFiltering(query);
+  const { groups: allGroups, ended: recentlyEnded } = useMemo(() => groupSessions(sessions, groupEntries.current), [sessions]);
+  const groups = useMemo(
+    () => allGroups.map((group) => ({ ...group, sessions: filterSessions(group.sessions, query) })).filter((group) => group.sessions.length > 0),
+    [allGroups, query],
+  );
+  const allEnded = useMemo(() => {
     if (!endedList) return recentlyEnded;
     const latestIds = new Set(sessions.map((session) => session.session_id));
     return [...recentlyEnded, ...endedList.filter((session) => !session.dismissed && !latestIds.has(session.session_id))];
   }, [endedList, recentlyEnded, sessions]);
+  const ended = useMemo(() => filterSessions(allEnded, query), [allEnded, query]);
+  const endedShown = endedOpen || filtering;
   const listed = useMemo(() => sessions.filter((session) => !session.dismissed), [sessions]);
   const endedKey = `${snapshot?.ended_count ?? 0}:${recentlyEnded.map((session) => session.session_id)}`;
-  const crossed = useMemo(() => crossedOff(sessions), [sessions]);
+  const crossed = useMemo(() => filterSessions(crossedOff(sessions), query), [sessions, query]);
+  const cost = useMemo(() => dayCost(sessions, Date.now()), [sessions]);
   const listOrder = [...groups.flatMap((group) => group.sessions), ...ended];
-  const visible = [...groups.flatMap((group) => group.sessions), ...(endedOpen ? ended : [])];
+  const visible = [...groups.flatMap((group) => group.sessions), ...(endedShown ? ended : [])];
   const openSession = findSession(sessions, ended, openId);
   const queue = requestQueue(snapshot?.pending ?? []);
   const keyState = { openSession: openSession ?? null, selectedId, visible, queue, chosenRequestId };
   const { target } = keyFocus(keyState);
   const pendingOf = (sessionId: string) => requestsOf(queue, sessionId);
-  const view = settingsOpen
+  const view = historyOpen
+    ? { key: 'history', depth: 2 }
+    : alertsOpen
+    ? { key: 'alerts', depth: 2 }
+    : settingsOpen
     ? { key: 'settings', depth: 2 }
     : openSession
       ? { key: `${DETAIL_PREFIX}${openSession.session_id}`, depth: 1 }
@@ -237,7 +269,7 @@ export function App() {
 
   useEffect(() => {
     shownView.current = view.key;
-    if (view.key !== 'list') setHidden(null);
+    if (view.key !== 'list') setToast(null);
   }, [view.key]);
 
   useEffect(() => {
@@ -282,7 +314,7 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!endedOpen) return;
+    if (!endedShown) return;
     let current = true;
     getEnded().then(
       (list) => current && setEndedList(list),
@@ -296,7 +328,7 @@ export function App() {
     return () => {
       current = false;
     };
-  }, [endedOpen, endedKey, fail]);
+  }, [endedShown, endedKey, fail]);
 
   const firstVisibleId = visible[0]?.session_id ?? null;
   const selectionInList = visible.some((session) => session.session_id === selectedId);
@@ -331,13 +363,52 @@ export function App() {
     void (cachedHooksStatus() && cachedAppInfo() && cachedOverlay()
       ? Promise.resolve()
       : whenLoaded(Promise.all([hooksStatus(), appInfo(), getOverlay()]))
-    ).then(() => flushSync(() => setSettingsOpen(true)));
+    ).then(() =>
+      flushSync(() => {
+        setAlertsOpen(false);
+        setHistoryOpen(false);
+        setSettingsOpen(true);
+      }),
+    );
 
   const toggleSettings = () => (settingsOpen ? setSettingsOpen(false) : openSettings());
+
+  const toggleAlerts = () => {
+    if (alertsOpen) return setAlertsOpen(false);
+    void whenLoaded(getAlerts().then(setAlerts)).then(() =>
+      flushSync(() => {
+        setSettingsOpen(false);
+        setHistoryOpen(false);
+        setAlertsOpen(true);
+      }),
+    );
+  };
+
+  const toggleHistory = () => {
+    if (historyOpen) return setHistoryOpen(false);
+    void (cachedHistory() ? Promise.resolve() : whenLoaded(getHistory(HISTORY_LIMIT))).then(() =>
+      flushSync(() => {
+        setSettingsOpen(false);
+        setAlertsOpen(false);
+        setHistoryOpen(true);
+      }),
+    );
+  };
+
+  useEffect(() => {
+    const subscription = onAlerts(setAlerts);
+    return () => void subscription.then((unlisten) => unlisten());
+  }, []);
 
   const closeDetail = () => {
     opening.current = null;
     setOpenId(null);
+  };
+
+  const showToast = (next: NonNullable<typeof toast>) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(next);
+    toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS);
   };
 
   const crossOff = (sessionId: string) => {
@@ -349,17 +420,41 @@ export function App() {
         if (opening.current === sessionId) opening.current = null;
         setSelectedId((selected) => (selected === sessionId ? (neighbour?.session_id ?? null) : selected));
         setOpenId((open) => (open === sessionId ? null : open));
-        window.clearTimeout(hiddenTimer.current);
-        setHidden({ sessionId, title: session ? sessionTitle(session) : sessionId.slice(0, 8) });
-        hiddenTimer.current = window.setTimeout(() => setHidden(null), HIDDEN_NOTICE_MS);
-        if (endedOpen) return getEnded().then(setEndedList);
+        showToast({
+          subject: session ? sessionTitle(session) : sessionId.slice(0, 8),
+          message: 'is hidden until its next prompt',
+          undoIds: [sessionId],
+        });
+        if (endedShown) return getEnded().then(setEndedList);
       }),
     );
   };
 
+  const acknowledgeAll = (sessionIds: string[]) => {
+    run(
+      Promise.all(sessionIds.map((sessionId) => acknowledge(sessionId))).then(() =>
+        showToast({ subject: `${sessionIds.length} sessions`, message: 'acknowledged', undoIds: null }),
+      ),
+    );
+  };
+
+  const hideAll = (sessionIds: string[]) =>
+    run(
+      Promise.all(sessionIds.map((sessionId) => dismiss(sessionId))).then(() => {
+        showToast({ subject: `${sessionIds.length} sessions`, message: 'hidden until their next prompt', undoIds: sessionIds });
+        if (endedShown) return getEnded().then(setEndedList);
+      }),
+    );
+
+  const undoToast = (sessionIds: string[]) => {
+    window.clearTimeout(toastTimer.current);
+    setToast(null);
+    run(Promise.all(sessionIds.map((sessionId) => undismiss(sessionId))).then(() => (endedShown ? getEnded().then(setEndedList) : undefined)));
+  };
+
   const undoHide = (sessionId: string) => {
-    window.clearTimeout(hiddenTimer.current);
-    setHidden(null);
+    window.clearTimeout(toastTimer.current);
+    setToast(null);
     run(undismiss(sessionId));
   };
 
@@ -381,6 +476,8 @@ export function App() {
   const jumpRow = useCallback((sessionId: string) => rowActions.current.jumpTo(sessionId), []);
   const crossOffRow = useCallback((sessionId: string) => rowActions.current.crossOff(sessionId), []);
   const restoreRow = useCallback((sessionId: string) => rowActions.current.undoHide(sessionId), []);
+  const snoozeRow = useCallback((sessionId: string, minutes: number) => run(snooze(sessionId, minutes)), [run]);
+  const clearSnoozeRow = useCallback((sessionId: string | null) => run(unsnooze(sessionId)), [run]);
 
   useEffect(() => {
     const subscription = onSettingsChanged((settings) => settings && setUi(settings));
@@ -398,6 +495,26 @@ export function App() {
       return saved;
     });
 
+  const closeFilter = () => {
+    setFilterOpen(false);
+    setQuery('');
+  };
+
+  const moveSelection = (step: 1 | -1) => {
+    const index = visible.findIndex((session) => session.session_id === selectedId);
+    const next = visible[index === -1 ? (step === 1 ? 0 : visible.length - 1) : index + step];
+    if (!next) return;
+    setSelectedId(next.session_id);
+    const first = firstRequestOf(queue, next.session_id);
+    if (first !== null) setChosenRequestId(first);
+  };
+
+  const openFiltered = () => {
+    const sessionId = selectionInList ? selectedId : firstVisibleId;
+    document.getElementById(FILTER_ID)?.blur();
+    if (sessionId) void openDetail(sessionId);
+  };
+
   const focusPrompt = (sessionId: string) =>
     window.setTimeout(() => document.getElementById(promptBoxId(sessionId))?.focus({ preventScroll: !openSession }));
 
@@ -408,6 +525,7 @@ export function App() {
         {
           key: event.key,
           shift: event.shiftKey,
+          ctrl: event.ctrlKey,
           modified: event.ctrlKey || event.altKey || event.metaKey,
           repeat: event.repeat,
           focus: focusKind(event.target),
@@ -426,8 +544,10 @@ export function App() {
         },
         {
           ...keyState,
-          settingsOpen,
+          settingsOpen: settingsOpen || alertsOpen || historyOpen,
           opening: opening.current !== null,
+          filtering: filterOpen,
+          snoozedUntil: snapshot?.snoozed_until_ms ?? null,
           tabs: openSession ? sessionTabs(listOrder, openSession.session_id) : [],
         },
       );
@@ -437,6 +557,8 @@ export function App() {
           if (event.target instanceof HTMLElement) event.target.blur();
           break;
         case 'close-settings':
+          setAlertsOpen(false);
+          setHistoryOpen(false);
           setSettingsOpen(false);
           break;
         case 'answer':
@@ -464,8 +586,19 @@ export function App() {
         case 'acknowledge':
           run(acknowledge(action.sessionId));
           break;
+        case 'filter':
+          setFilterOpen(true);
+          setQuery((current) => current + action.text);
+          window.setTimeout(() => document.getElementById(FILTER_ID)?.focus());
+          break;
+        case 'clear-filter':
+          closeFilter();
+          break;
         case 'snooze':
-          run(snooze(action.sessionId, 5));
+          run(snooze(action.sessionId, action.minutes));
+          break;
+        case 'unsnooze':
+          run(unsnooze(action.sessionId));
           break;
         case 'jump':
           jumpTo(action.sessionId);
@@ -485,6 +618,31 @@ export function App() {
 
   const renderView = (key: string, active: boolean) => {
     const keys = active ? requestKeys.current : null;
+    if (key === 'alerts')
+      return (
+        <AlertsView
+          alerts={alerts}
+          known={new Set([...sessions, ...ended].map((session) => session.session_id))}
+          now={Date.now()}
+          onOpen={(sessionId) => {
+            setAlertsOpen(false);
+            void openDetail(sessionId);
+          }}
+          onClear={() => run(clearAlerts())}
+        />
+      );
+    if (key === 'history')
+      return (
+        <HistoryView
+          version={snapshot?.ended_count ?? 0}
+          canOpen={(sessionId) => findSession(sessions, ended, sessionId) !== undefined}
+          onOpen={(sessionId) => {
+            setHistoryOpen(false);
+            void openDetail(sessionId);
+          }}
+          run={run}
+        />
+      );
     if (key === 'settings')
       return (
         <SettingsView
@@ -531,14 +689,27 @@ export function App() {
         keys={crossedOffRow ? null : keys}
         selected={session.session_id === selectedId}
         crossedOff={crossedOffRow}
+        query={query}
+        globalSnoozedUntil={snapshot?.snoozed_until_ms ?? null}
         onOpen={openRow}
         onJump={jumpRow}
         onCrossOff={crossOffRow}
         onRestore={restoreRow}
+        onSnooze={snoozeRow}
+        onClearSnooze={clearSnoozeRow}
       />
     );
     return (
       <>
+        <FilterField
+          open={filterOpen}
+          query={query}
+          matches={groups.reduce((count, group) => count + group.sessions.length, ended.length + crossed.length)}
+          onChange={setQuery}
+          onClose={closeFilter}
+          onMove={moveSelection}
+          onSubmit={openFiltered}
+        />
         {snapshot === null && <EmptyState title="Not connected to the Beacon core" detail="Sessions appear once it is running" />}
         {snapshot?.sessions.length === 0 && (
           <EmptyState title="No sessions yet" detail="Connect an app to see its sessions here.">
@@ -552,14 +723,23 @@ export function App() {
             </OutlineButton>
           </EmptyState>
         )}
+        {filtering && groups.length === 0 && ended.length === 0 && crossed.length === 0 && snapshot && snapshot.sessions.length > 0 && (
+          <EmptyState title="No matching sessions" detail={`Nothing matches "${query.trim()}".`}>
+            <OutlineButton onClick={closeFilter}>Clear filter</OutlineButton>
+          </EmptyState>
+        )}
         <SessionList
           groups={groups}
           ended={ended}
           endedCount={snapshot?.ended_count ?? 0}
           crossed={crossed}
-          endedOpen={endedOpen}
+          endedOpen={endedShown}
           endedLoading={endedList === null}
-          crossedOpen={crossedOpen}
+          crossedOpen={crossedOpen || filtering}
+          filtering={filtering}
+          waiting={new Set(queue.map((request) => request.session_id))}
+          onAcknowledgeAll={acknowledgeAll}
+          onHideAll={hideAll}
           onToggleEnded={() => setEndedOpen((open) => !open)}
           onToggleCrossed={() => setCrossedOpen(!crossedOpen)}
           renderRow={(session) => renderRow(session, false)}
@@ -581,14 +761,19 @@ export function App() {
         <Header
           sessions={listed}
           accountUsage={snapshot?.account_usage ?? null}
+          cost={cost}
           snoozedUntil={snapshot?.snoozed_until_ms ?? null}
           queue={target && queue.length > 1 ? { position: queue.indexOf(target) + 1, total: queue.length } : null}
           soundsEnabled={ui.sounds_enabled}
           settingsOpen={settingsOpen}
+          alertsOpen={alertsOpen}
+          historyOpen={historyOpen}
           pinned={opened?.mode === 'pinned'}
           onUnpin={() => run(closePanel())}
           onToggleSounds={() => run(changeUi({ sounds_enabled: !ui.sounds_enabled }))}
           onToggleSettings={toggleSettings}
+          onToggleAlerts={toggleAlerts}
+          onToggleHistory={toggleHistory}
           run={run}
         />
         <p aria-live="polite" className="sr-only">
@@ -605,17 +790,17 @@ export function App() {
               <RequestGate value={requestSettled}>
                 <ViewStack key={viewReset} view={view} scroller={scroller} render={renderView} />
               </RequestGate>
-              {hidden && (
+              {toast && (
                 <div
                   role="status"
-                  onPointerEnter={() => window.clearTimeout(hiddenTimer.current)}
-                  onPointerLeave={() => (hiddenTimer.current = window.setTimeout(() => setHidden(null), HIDDEN_NOTICE_MS))}
+                  onPointerEnter={() => window.clearTimeout(toastTimer.current)}
+                  onPointerLeave={() => (toastTimer.current = window.setTimeout(() => setToast(null), TOAST_MS))}
                   className="sticky bottom-3 z-30 mx-3 mt-2 mb-3 flex origin-bottom animate-appear items-center gap-3 rounded-popover border border-line bg-raised py-2 pr-3 pl-3.5 text-secondary shadow-popover"
                 >
                   <p className="line-clamp-2 min-w-0 flex-1 text-muted">
-                    <span className="text-ink">{hidden.title}</span> is hidden until its next prompt
+                    <span className="text-ink">{toast.subject}</span> {toast.message}
                   </p>
-                  <TextButton onClick={() => undoHide(hidden.sessionId)}>Undo</TextButton>
+                  {toast.undoIds && <TextButton onClick={() => undoToast(toast.undoIds!)}>Undo</TextButton>}
                 </div>
               )}
               <div ref={ghosts} inert aria-hidden="true" className="pointer-events-none absolute inset-0" />

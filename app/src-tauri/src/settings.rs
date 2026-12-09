@@ -3,10 +3,12 @@ use crate::feed::Feed;
 use crate::platform::{self, pill, registry};
 use crate::positions::{self, StartMode, Style, UiSettings, UiSettingsChange};
 use crate::shell::{self, Action};
+use beacon_cli::accounts::{self, AccountView};
 use beacon_cli::doctor::{self, HooksStatus};
 use beacon_cli::installer::{self, Paths};
 use beacon_cli::integrations::Integration;
-use beacon_core::{AUTOSTART_FILE, Provider};
+use beacon_core::accounts as claude_accounts;
+use beacon_core::{AUTOSTART_FILE, AccountUsage, Provider, probe_usage};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -99,31 +101,84 @@ pub fn set_hotkey_paused(
 }
 
 #[tauri::command]
-pub async fn hooks_status(provider: Option<Provider>) -> Result<HooksStatus, String> {
-    blocking(move || provider_hooks_status(provider.unwrap_or_default())).await
+pub async fn hooks_status(
+    provider: Option<Provider>,
+    account: Option<String>,
+) -> Result<HooksStatus, String> {
+    blocking(move || provider_hooks_status(provider.unwrap_or_default(), account.as_deref())).await
 }
 
 #[tauri::command]
-pub async fn hooks_plan(action: HooksAction, provider: Option<Provider>) -> Result<String, String> {
-    blocking(move || change_provider_hooks(provider.unwrap_or_default(), action, false)).await
+pub async fn hooks_plan(
+    action: HooksAction,
+    provider: Option<Provider>,
+    account: Option<String>,
+) -> Result<String, String> {
+    blocking(move || {
+        change_provider_hooks(
+            provider.unwrap_or_default(),
+            action,
+            false,
+            account.as_deref(),
+        )
+    })
+    .await
 }
 
 #[tauri::command]
 pub async fn hooks_apply(
     action: HooksAction,
     provider: Option<Provider>,
+    account: Option<String>,
 ) -> Result<HooksStatus, String> {
     blocking(move || {
         let provider = provider.unwrap_or_default();
-        change_provider_hooks(provider, action, true)?;
-        provider_hooks_status(provider)
+        change_provider_hooks(provider, action, true, account.as_deref())?;
+        provider_hooks_status(provider, account.as_deref())
     })
     .await
 }
 
-fn provider_hooks_status(provider: Provider) -> Result<HooksStatus, String> {
+#[tauri::command]
+pub async fn accounts_status(feed: State<'_, Arc<Feed>>) -> Result<Vec<AccountView>, String> {
+    let home = feed.home.clone();
+    blocking(move || Ok(accounts::views(claude_accounts::list(&home)))).await
+}
+
+#[tauri::command]
+pub async fn add_account(feed: State<'_, Arc<Feed>>, dir: String) -> Result<(), String> {
+    let home = feed.home.clone();
+    blocking(move || {
+        claude_accounts::add_custom(&home, &claude_accounts::list(&home), Path::new(&dir))
+    })
+    .await
+}
+
+#[tauri::command]
+pub async fn remove_account(feed: State<'_, Arc<Feed>>, dir: String) -> Result<(), String> {
+    let home = feed.home.clone();
+    blocking(move || claude_accounts::remove_custom(&home, Path::new(&dir))).await
+}
+
+#[tauri::command]
+pub async fn probe_account_usage(
+    feed: State<'_, Arc<Feed>>,
+    dir: String,
+) -> Result<AccountUsage, String> {
+    let home = feed.home.clone();
+    blocking(move || {
+        let account = claude_accounts::find(&claude_accounts::list(&home), &dir)?.clone();
+        tauri::async_runtime::block_on(probe_usage(&account.config_dir))
+            .map_err(|error| format!("usage refresh failed: {error}"))
+    })
+    .await
+}
+
+fn provider_hooks_status(provider: Provider, account: Option<&str>) -> Result<HooksStatus, String> {
     match provider {
-        Provider::Claude => Ok(doctor::hooks_status(&Paths::resolve(None)?)),
+        Provider::Claude => Ok(doctor::hooks_status(&accounts::claude_paths(
+            None, account,
+        )?)),
         provider => Ok(Integration::resolve(provider)?.status()),
     }
 }
@@ -132,9 +187,10 @@ fn change_provider_hooks(
     provider: Provider,
     action: HooksAction,
     apply: bool,
+    account: Option<&str>,
 ) -> Result<String, String> {
     match provider {
-        Provider::Claude => change_hooks(&Paths::resolve(None)?, action, apply),
+        Provider::Claude => change_hooks(&accounts::claude_paths(None, account)?, action, apply),
         provider => {
             Integration::resolve(provider)?.change(matches!(action, HooksAction::Install), apply)
         }

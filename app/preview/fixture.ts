@@ -286,3 +286,31 @@ export const hooks = {
   problems: [],
   warnings: [],
 };
+
+const HOUR = 3_600_000;
+const projects = ['beacon', 'api-server', 'strata', 'docs', null] as const;
+const titles = ['Fix the flaky pipe test', 'Add the history view', 'Review the migration', 'Tidy the changelog', 'Investigate slow startup', 'Wire the notify command'];
+
+export const history = Array.from({ length: 36 }, (_, index) => {
+  const ended_ms = Date.now() - index * 7 * HOUR - ((index * 1_234_567) % HOUR);
+  const working_ms = (8 + ((index * 7) % 50)) * 60_000;
+  const waiting_ms = (2 + ((index * 5) % 25)) * 60_000;
+  const project = projects[index % projects.length];
+  return {
+    session_id: `history-${index}`,
+    provider: index % 7 === 3 ? 'codex' : 'claude',
+    title: titles[index % titles.length],
+    account: index % 4 === 0 ? 'personal' : null,
+    project,
+    cwd: project ? `C:\\STUFF\\Project-Graphite\\${project}` : null,
+    branch: project ? (index % 3 === 0 ? 'main' : 'feat/history') : null,
+    started_ms: ended_ms - working_ms - waiting_ms,
+    ended_ms,
+    working_ms,
+    waiting_ms,
+    tokens: 20_000 + index * 9_100,
+    cost_usd: index % 5 === 4 ? null : 0.4 + (index % 9) * 0.55,
+    last_message: index % 6 === 5 ? null : 'Everything passes locally and the branch is ready for review.',
+    transcript_path: index % 6 === 5 ? null : `C:\\Users\\you\\.claude\\projects\\p\\history-${index}.jsonl`,
+  };
+});

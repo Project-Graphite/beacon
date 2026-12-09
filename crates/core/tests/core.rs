@@ -630,6 +630,7 @@ fn the_account_cache_is_read_at_start_and_again_when_it_changes() {
             claude_json: Some(claude_json.clone()),
             prober: None,
             projects_dir: None,
+            ..AccountSources::default()
         },
     );
     let first = wait_for(&home, |snapshot| snapshot.account_usage.is_some())
@@ -680,6 +681,7 @@ fn a_refresh_reads_the_probe_and_a_failed_one_keeps_the_last_value() {
                 Err(io::Error::other("claude -p timed out")),
             ]))))),
             projects_dir: None,
+            ..AccountSources::default()
         },
     );
     let mut client = ControlClient::connect(&home.0).unwrap();
@@ -721,4 +723,71 @@ fn a_connection_with_a_bad_token_is_closed() {
     let _ = pipe.read_to_end(&mut rest);
     assert!(rest.is_empty());
     core.shutdown().unwrap();
+}
+
+#[test]
+fn a_notification_needs_a_subscribed_app_and_reaches_it_once() {
+    let home = TempHome::new();
+    let core = start(&home, Ok(Vec::new())).unwrap();
+    let notify = |message: &str| {
+        ControlClient::connect(&home.0)
+            .unwrap()
+            .request(&Request::Notify {
+                message: message.to_string(),
+                title: Some("CI".to_string()),
+            })
+            .unwrap()
+    };
+    let refused = notify("Before anyone listens");
+    assert!(!refused.ok);
+    assert!(refused.error.unwrap().contains("no Beacon app"));
+    let mut updates = ControlClient::connect(&home.0)
+        .unwrap()
+        .subscribe()
+        .unwrap();
+    assert!(updates.next().unwrap().unwrap().notices.is_empty());
+    assert!(notify("Build finished").ok);
+    let delivered = loop {
+        let reply = updates.next().unwrap().unwrap();
+        if !reply.notices.is_empty() {
+            break reply;
+        }
+    };
+    assert_eq!(delivered.notices.len(), 1);
+    assert_eq!(delivered.notices[0].title.as_deref(), Some("CI"));
+    assert_eq!(delivered.notices[0].message, "Build finished");
+    assert!(!notify("   ").ok);
+    core.shutdown().unwrap();
+}
+
+#[test]
+fn an_ended_session_is_in_the_history_file_once_across_restarts() {
+    let home = TempHome::new();
+    let ended = Session {
+        state: SessionState::Ended,
+        ended_ms: Some(now_ms() - 60_000),
+        event_count: 4,
+        project: Some("beacon".to_string()),
+        ..Session::new("finished", now_ms() - 600_000)
+    };
+    write_state(&home, vec![ended], None);
+    let history = |home: &TempHome| {
+        ControlClient::connect(&home.0)
+            .unwrap()
+            .request(&Request::History { limit: 10 })
+            .unwrap()
+            .history
+            .unwrap()
+    };
+    for _ in 0..2 {
+        let core = start(&home, Ok(Vec::new())).unwrap();
+        wait_for(&home, |snapshot| snapshot.ended_count == 1);
+        let entries = history(&home);
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].session_id, "finished");
+        assert_eq!(entries[0].project.as_deref(), Some("beacon"));
+        core.shutdown().unwrap();
+    }
+    let file = std::fs::read_to_string(home.0.join("history.jsonl")).unwrap();
+    assert_eq!(file.lines().count(), 1);
 }

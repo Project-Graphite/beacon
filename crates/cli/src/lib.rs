@@ -1,3 +1,4 @@
+pub mod accounts;
 mod diff;
 pub mod doctor;
 pub mod installer;

@@ -466,6 +466,21 @@ fn is_linked(path: &Path) -> bool {
     }
 }
 
+fn file_identity(path: &Path) -> Option<(u32, u64)> {
+    let file = std::fs::File::open(path).ok()?;
+    let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
+    (unsafe { GetFileInformationByHandle(file.as_raw_handle(), &mut info) } != 0).then(|| {
+        (
+            info.dwVolumeSerialNumber,
+            u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow),
+        )
+    })
+}
+
+pub fn is_same_file(left: &Path, right: &Path) -> bool {
+    file_identity(left).is_some_and(|identity| Some(identity) == file_identity(right))
+}
+
 fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
     std::fs::File::create(path)
         .and_then(|mut file| {

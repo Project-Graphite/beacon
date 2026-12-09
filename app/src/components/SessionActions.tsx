@@ -1,14 +1,17 @@
+import type { ReactNode } from 'react';
 import { IconButton } from './IconButton';
 
 interface SessionActionsProps {
   requestPending: boolean;
+  snooze?: ReactNode;
   onJump?: () => void;
   onCrossOff: () => void;
 }
 
-export function SessionActions({ requestPending, onJump, onCrossOff }: SessionActionsProps) {
+export function SessionActions({ requestPending, snooze, onJump, onCrossOff }: SessionActionsProps) {
   return (
     <span className="flex shrink-0 items-center gap-0.5">
+      {snooze}
       {onJump && <IconButton icon="arrow-out" title="Jump to window" onClick={onJump} />}
       <IconButton
         icon="cross"

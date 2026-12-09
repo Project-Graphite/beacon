@@ -1,9 +1,11 @@
 mod account;
+pub mod accounts;
 pub mod config;
 pub mod control;
 mod engine;
 mod events;
 pub mod focus;
+pub mod history;
 pub mod lister;
 mod log;
 mod platform;
@@ -18,12 +20,12 @@ mod usage;
 
 pub use account::{
     AccountSources, AccountUsage, ClaudeUsageProber, ProbeFuture, UsageProber, UsageSource,
-    claude_json_path,
+    claude_json_path, probe_usage, read_cache,
 };
 pub use beacon_protocol::{AUTOSTART_FILE, BACKGROUND_ARG, Endpoint, home_dir};
 pub use config::{Config, LiveConfig, LogLevel};
 pub use control::{
-    ControlClient, Decision, PendingDecision, Reply, Request, Resolution, ResolvedDecision,
+    ControlClient, Decision, Notice, PendingDecision, Reply, Request, Resolution, ResolvedDecision,
     SessionDetail, Snapshot, Subscription, TimelineEntry,
 };
 pub use lister::{ClaudeAgentsLister, ListFuture, ListedSession, SessionLister};

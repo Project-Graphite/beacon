@@ -242,6 +242,28 @@ export function canSnooze(session: Session): boolean {
   return session.alerting && needsInput(session);
 }
 
+export function snoozeUntil(session: Session, globalSnoozedUntil: number | null): number | null {
+  return needsInput(session) && session.attention && !session.alerting
+    ? (session.snoozed_until_ms ?? globalSnoozedUntil)
+    : null;
+}
+
+export interface BulkActions {
+  acknowledge: string[];
+  hide: string[];
+}
+
+export function bulkActions(sessions: Session[], waiting: ReadonlySet<string>): BulkActions {
+  const ids = (matches: (session: Session) => boolean) => {
+    const found = sessions.filter(matches).map((session) => session.session_id);
+    return found.length > 1 ? found : [];
+  };
+  return {
+    acknowledge: ids(canAcknowledge),
+    hide: ids((session) => (session.state === 'done' || session.state === 'ended') && !waiting.has(session.session_id)),
+  };
+}
+
 export function turnRunning(session: Session): boolean {
   return session.turn_started_ms !== null && session.turn_ended_ms === null;
 }

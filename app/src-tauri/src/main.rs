@@ -2,6 +2,8 @@
 
 #[macro_use]
 mod applog;
+mod alerts;
+mod away;
 mod displays;
 mod feed;
 mod geometry;
@@ -17,6 +19,7 @@ mod shell;
 mod sounds;
 mod toasts;
 mod tray;
+mod usage_limits;
 mod wakes;
 
 use beacon_core::BACKGROUND_ARG;
@@ -93,6 +96,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .invoke_handler(tauri::generate_handler![
             panel::get_detail,
             panel::get_ended,
+            panel::get_history,
+            panel::show_transcript,
             panel::acknowledge,
             panel::dismiss,
             panel::undismiss,
@@ -110,6 +115,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             settings::hooks_status,
             settings::hooks_plan,
             settings::hooks_apply,
+            settings::accounts_status,
+            settings::add_account,
+            settings::remove_account,
+            settings::probe_account_usage,
             settings::set_ui_settings,
             settings::set_hotkey_paused,
             settings::preview_attention,
@@ -121,6 +130,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             settings::set_display_avoided,
             settings::set_overlay_position,
             settings::quit_app,
+            away::get_away,
+            away::set_away,
+            away::test_away,
+            alerts::get_alerts,
+            alerts::clear_alerts,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -137,9 +151,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let tray = tray::build(&handle, feed.home.clone())?;
             shell::install(Shell::new(handle.clone(), feed.clone(), tray));
             let clicked = handle.clone();
+            let home = feed.home.clone();
             handle
                 .notification()
-                .on_action(move |_| shell::post(&clicked, Action::OpenPanel))?;
+                .on_action(move |performed| toasts::perform(&clicked, &home, performed))?;
+            toasts::register_actions(&handle)?;
             if let Err(error) = settings::register_hotkey(&handle, &positions::hotkey(&feed.home)) {
                 log_error!("{error}");
             }
@@ -160,7 +176,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 log_error!("cannot apply the start mode: {error}");
             }
             let publisher = handle.clone();
-            feed.start(move |snapshot| shell::post(&publisher, Action::Snapshot(snapshot)))?;
+            let notifier = handle.clone();
+            feed.start(
+                move |snapshot| shell::post(&publisher, Action::Snapshot(snapshot)),
+                move |notice| shell::post(&notifier, Action::Notice(notice)),
+            )?;
             shell::dispatch(if options.open_panel {
                 Action::OpenPanel
             } else {

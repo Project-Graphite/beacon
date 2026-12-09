@@ -1,8 +1,10 @@
 use crate::account::{self, AccountSources, UsageProber};
+use crate::accounts;
 use crate::config::Config;
 use crate::control::{Reply, Request};
 use crate::engine::{Engine, HookOutcome, ProcessExit};
 use crate::focus;
+use crate::history::History;
 use crate::lister::SessionLister;
 use crate::log::{Logger, now_ms};
 use crate::platform::{self, InstanceLock, PIPE_PREFIX, PipeSecurity};
@@ -11,7 +13,7 @@ use beacon_protocol::{
     Channel, ENDPOINT_FILE, Endpoint, HookReply, MAX_FRAME_LEN, TOKEN_LEN, channel_for, frame_len,
     tokens_match,
 };
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Write};
 use std::os::windows::io::AsRawHandle;
@@ -112,6 +114,7 @@ struct Shared {
     security: PipeSecurity,
     shutdown: Arc<watch::Sender<bool>>,
     prober: Option<Box<dyn UsageProber>>,
+    subscribers: Cell<usize>,
 }
 
 struct Started {
@@ -161,7 +164,11 @@ fn run(
         tasks.spawn_local(expire_snoozes(shared.clone()));
         tasks.spawn_local(read_usage(shared.clone()));
         tasks.spawn_local(read_plans(shared.clone()));
-        tasks.spawn_local(find_transcripts(shared.clone(), account.projects_dir));
+        tasks.spawn_local(find_transcripts(
+            shared.clone(),
+            account.projects_dir,
+            account.discover_accounts,
+        ));
         tasks.spawn_local(persist(shared.clone(), options.home.clone()));
         let mut shutdown_requested = shutdown.subscribe();
         loop {
@@ -240,6 +247,12 @@ fn start(
         sessions.len()
     ));
     let (mut engine, exits) = Engine::new(options.config.clone(), log, sessions);
+    match History::open(&options.home) {
+        Ok(history) => engine.set_history(history),
+        Err(error) => engine.log.warn(format_args!(
+            "cannot read the session history, keeping it in memory only: {error}"
+        )),
+    }
     engine
         .snooze(None, global_snooze)
         .map_err(io::Error::other)?;
@@ -254,6 +267,7 @@ fn start(
             security,
             shutdown,
             prober,
+            subscribers: Cell::new(0),
         }),
         listeners,
         exits,
@@ -465,6 +479,14 @@ async fn serve_control(shared: &Shared, pipe: NamedPipeServer) -> io::Result<()>
                 return Ok(());
             }
             Ok(Request::RefreshUsage) => refresh_usage(shared).await,
+            Ok(Request::Notify { .. }) if shared.subscribers.get() == 0 => {
+                Reply::failed("no Beacon app is running to show the notification")
+            }
+            Ok(Request::Notify { message, title }) => shared
+                .engine
+                .borrow_mut()
+                .notify(title.as_deref(), &message)
+                .map_or_else(Reply::failed, |()| Reply::ok()),
             Ok(Request::SetConfig {
                 stall_minutes,
                 answer_unattended,
@@ -526,18 +548,47 @@ async fn write_reply<W: AsyncWrite + Unpin>(writer: &mut W, reply: &Reply) -> io
     writer.write_all(&line).await
 }
 
+struct Subscribed<'a>(&'a Cell<usize>);
+
+impl<'a> Subscribed<'a> {
+    fn new(subscribers: &'a Cell<usize>) -> Subscribed<'a> {
+        subscribers.set(subscribers.get() + 1);
+        Subscribed(subscribers)
+    }
+}
+
+impl Drop for Subscribed<'_> {
+    fn drop(&mut self) {
+        self.0.set(self.0.get() - 1);
+    }
+}
+
 async fn stream_snapshots<W: AsyncWrite + Unpin>(
     shared: &Shared,
     writer: &mut W,
 ) -> io::Result<()> {
+    let _subscribed = Subscribed::new(&shared.subscribers);
     let mut changes = shared.engine.borrow().watch_changes();
+    let mut notice_sent = shared.engine.borrow().latest_notice_id();
     loop {
         changes.borrow_and_update();
-        let (snapshot, sent_needs) = {
+        let (snapshot, sent_needs, notices) = {
             let engine = shared.engine.borrow();
-            (engine.snapshot(), engine.needs_user())
+            (
+                engine.snapshot(),
+                engine.needs_user(),
+                engine.notices_after(notice_sent),
+            )
         };
-        write_reply(writer, &Reply::with_snapshot(snapshot)).await?;
+        notice_sent = notices.last().map_or(notice_sent, |notice| notice.id);
+        write_reply(
+            writer,
+            &Reply {
+                notices,
+                ..Reply::with_snapshot(snapshot)
+            },
+        )
+        .await?;
         let next_allowed = Instant::now() + SUBSCRIBE_INTERVAL;
         if changes.changed().await.is_err() {
             return Ok(());
@@ -572,12 +623,7 @@ async fn refresh_usage(shared: &Shared) -> Reply {
     let Some(prober) = &shared.prober else {
         return Reply::failed("this core has no usage prober");
     };
-    let probed = prober.probe().await.and_then(|stdout| {
-        account::parse_probe(&stdout, now_ms()).ok_or_else(|| {
-            io::Error::other("the probe output had no rate_limit_event with unifiedWindows")
-        })
-    });
-    match probed {
+    match account::usage_from_probe(prober.probe().await) {
         Ok(usage) => {
             shared.engine.borrow_mut().offer_account_usage(usage);
             Reply::ok()
@@ -773,16 +819,34 @@ async fn read_plans(shared: Rc<Shared>) -> io::Result<()> {
     Ok(())
 }
 
-async fn find_transcripts(shared: Rc<Shared>, projects: Option<PathBuf>) -> io::Result<()> {
+async fn find_transcripts(
+    shared: Rc<Shared>,
+    projects: Option<PathBuf>,
+    discover_accounts: bool,
+) -> io::Result<()> {
     let mut changes = shared.engine.borrow().watch_changes();
     loop {
         let wanted = shared.engine.borrow_mut().take_transcripts_wanted();
-        if let Some(projects) = projects.clone().filter(|_| !wanted.is_empty()) {
+        if !wanted.is_empty() && (projects.is_some() || discover_accounts) {
+            let projects = projects.clone();
+            let home = shared.home.clone();
             let found = spawn_blocking(move || {
+                let directories: Vec<PathBuf> = projects
+                    .into_iter()
+                    .chain(
+                        discover_accounts
+                            .then(|| accounts::list(&home))
+                            .into_iter()
+                            .flatten()
+                            .map(|account| account.projects_dir()),
+                    )
+                    .collect();
                 wanted
                     .into_iter()
                     .filter_map(|session_id| {
-                        let transcript = find_transcript(&projects, &session_id)?;
+                        let transcript = directories
+                            .iter()
+                            .find_map(|projects| find_transcript(projects, &session_id))?;
                         Some((session_id, transcript.to_string_lossy().into_owned()))
                     })
                     .collect::<Vec<_>>()

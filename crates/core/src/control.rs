@@ -1,5 +1,6 @@
 use crate::account::AccountUsage;
 use crate::config::LiveConfig;
+use crate::history::HistoryEntry;
 use crate::platform;
 use crate::progress::{Step, Task};
 use crate::prompts::PromptPath;
@@ -19,6 +20,14 @@ pub enum Request {
     Snapshot,
     Subscribe,
     Ended,
+    History {
+        limit: usize,
+    },
+    Notify {
+        message: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        title: Option<String>,
+    },
     Reconcile,
     Decide {
         id: u64,
@@ -99,6 +108,17 @@ pub struct Reply {
     pub prompt_path: Option<PromptPath>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended: Option<Vec<Session>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub history: Option<Vec<HistoryEntry>>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notices: Vec<Notice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Notice {
+    pub id: u64,
+    pub title: Option<String>,
+    pub message: String,
 }
 
 impl Reply {
@@ -110,6 +130,8 @@ impl Reply {
             detail: None,
             prompt_path: None,
             ended: None,
+            history: None,
+            notices: Vec::new(),
         }
     }
 
@@ -382,6 +404,24 @@ mod tests {
             (
                 Request::CancelPrompt { id: 4 },
                 r#"{"op":"cancel_prompt","id":4}"#,
+            ),
+            (
+                Request::History { limit: 50 },
+                r#"{"op":"history","limit":50}"#,
+            ),
+            (
+                Request::Notify {
+                    message: "Build done".to_string(),
+                    title: Some("CI".to_string()),
+                },
+                r#"{"op":"notify","message":"Build done","title":"CI"}"#,
+            ),
+            (
+                Request::Notify {
+                    message: "Build done".to_string(),
+                    title: None,
+                },
+                r#"{"op":"notify","message":"Build done"}"#,
             ),
         ];
         for (request, json) in shapes {

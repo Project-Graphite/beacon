@@ -224,7 +224,7 @@ fn the_plan_changes_nothing_and_shows_the_diff_and_warnings() {
     assert_eq!(case.settings(), case.input);
     assert!(!case.paths.home.exists());
     assert!(plan.contains(
-        "@@ -36,5 +36,326 @@\n   },\n   \"autoUpdatesChannel\": \"stable\",\n   \"autoMemoryEnabled\": false,\n-  \"switchModelsOnFlag\": true\n+  \"switchModelsOnFlag\": true,\n+  \"hooks\": {\n"
+        "@@ -36,5 +36,312 @@\n   },\n   \"autoUpdatesChannel\": \"stable\",\n   \"autoMemoryEnabled\": false,\n-  \"switchModelsOnFlag\": true\n+  \"switchModelsOnFlag\": true,\n+  \"hooks\": {\n"
     ));
     assert!(plan.ends_with(&format!(
         "Warning: {REGISTRY_NOTICE}\nNothing was changed. Run again with --yes to install.\n"
@@ -465,7 +465,7 @@ fn the_record_says_what_install_created() {
     let record = read_record(&case.paths).unwrap().unwrap();
     assert!(record.existed_before);
     assert!(!record.created.hooks);
-    assert_eq!(record.created.events.len(), 20);
+    assert_eq!(record.created.events.len(), 19);
     assert!(!record.created.includes(Some("PreToolUse")));
     assert!(!record.created.includes(Some("Stop")));
     assert_eq!(std::fs::read(record.backup_path.unwrap()).ok(), case.input);
@@ -480,7 +480,7 @@ fn the_record_says_what_install_created() {
     assert!(!record.existed_before);
     assert_eq!(record.backup_path, None);
     assert!(record.created.hooks);
-    assert_eq!(record.created.events.len(), 22);
+    assert_eq!(record.created.events.len(), 21);
 }
 
 #[test]
@@ -512,6 +512,34 @@ fn uninstall_without_a_record_still_removes_beacon_handlers() {
             "Stop": [],
             "WorktreeCreate": []
         }})
+    );
+}
+
+#[test]
+fn install_removes_the_handler_of_an_event_beacon_no_longer_registers() {
+    let case = case("realistic");
+    let (mut settings, format) = settings::parse(&case.settings().unwrap()).unwrap();
+    settings.insert("hooks".to_string(), serde_json::json!({}));
+    settings["hooks"].as_object_mut().unwrap().insert(
+        "PermissionDenied".to_string(),
+        serde_json::json!([{"hooks": [settings::beacon_handler(
+            "PermissionDenied",
+            settings::Shape::Async,
+            r"C:\Old\Beacon\bin\beacon-hook.exe"
+        )]}]),
+    );
+    std::fs::write(&case.paths.settings, format.write(&settings)).unwrap();
+    case.install();
+    let (installed, _) = settings::parse(&case.settings().unwrap()).unwrap();
+    assert!(
+        !installed["hooks"]
+            .as_object()
+            .unwrap()
+            .contains_key("PermissionDenied")
+    );
+    assert!(
+        settings::registration_problems(&installed, &case.paths.helper().to_string_lossy())
+            .is_empty()
     );
 }
 

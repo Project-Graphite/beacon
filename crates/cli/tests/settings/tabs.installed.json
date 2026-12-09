@@ -90,20 +90,6 @@
 				]
 			}
 		],
-		"PermissionDenied": [
-			{
-				"hooks": [
-					{
-						"type": "command",
-						"command": "{HELPER}",
-						"args": [
-							"PermissionDenied"
-						],
-						"async": true
-					}
-				]
-			}
-		],
 		"Notification": [
 			{
 				"hooks": [

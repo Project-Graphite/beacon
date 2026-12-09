@@ -1,3 +1,4 @@
+use crate::wait::WaitTarget;
 use beacon_core::{Decision, Provider};
 use beacon_protocol::external_hook;
 use serde_json::{Map, Value, json};
@@ -7,7 +8,7 @@ pub const USAGE: &str = "\
 Usage:
   beacon daemon
   beacon stop
-  beacon status [--watch] [--json] [--all]
+  beacon status [--watch] [--json] [--all] [--account <name>]
   beacon track <agent> <event>
   beacon decide <id> allow
   beacon decide <id> deny [--message <text>] [--stop]
@@ -19,13 +20,25 @@ Usage:
   beacon jump <session-id-or-unique-prefix>
   beacon where <session-id-or-unique-prefix>
   beacon prompt <session-id-or-unique-prefix> \"<text>\"
+  beacon wait <session-id-or-unique-prefix> [--timeout <seconds>] [--until done|needs-you|ended]
+  beacon notify \"<message>\" [--title <text>]
   beacon snooze <session-id-or-unique-prefix|all> <minutes>
   beacon unsnooze <session-id-or-unique-prefix|all>
   beacon usage [--refresh]
-  beacon install [--provider claude|codex|antigravity|copilot] [--settings <claude-path>] [--yes]
-  beacon uninstall [--provider claude|codex|antigravity|copilot] [--settings <claude-path>] [--yes]
-  beacon doctor [--settings <path>]
+  beacon install [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
+  beacon uninstall [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
+  beacon doctor [--settings <path> | --account <name>]
   beacon help
+
+Wait blocks until the session reaches the state and returns at once when it is
+already there. --until defaults to done. done is a finished turn (done or idle),
+needs-you is a permission, question, plan or input request, a stall or an API
+error, and ended is a closed session. Without --timeout it waits indefinitely.
+Wait exit codes: 0 the state was reached, 1 an error such as no running core or
+no matching session, 2 the timeout passed, 3 the session ended before it reached
+the state, 4 the turn stopped with an API error while waiting for done.
+Notify shows a Beacon toast through the running Beacon app and fails when no app
+is running. It respects the app's toast setting.
 
 Track reads one JSON object from standard input. Include a string session_id and
 optionally cwd and model. Choose a lowercase agent ID such as my-agent.
@@ -47,6 +60,7 @@ pub enum Command {
         watch: bool,
         json: bool,
         all: bool,
+        account: Option<String>,
     },
     Decide {
         id: u64,
@@ -78,15 +92,26 @@ pub enum Command {
     Unsnooze {
         session: Option<String>,
     },
+    Wait {
+        session: String,
+        timeout: Option<u64>,
+        until: WaitTarget,
+    },
+    Notify {
+        message: String,
+        title: Option<String>,
+    },
     Usage {
         refresh: bool,
     },
     Install {
         settings: Option<PathBuf>,
+        account: Option<String>,
         yes: bool,
     },
     Uninstall {
         settings: Option<PathBuf>,
+        account: Option<String>,
         yes: bool,
     },
     Integration {
@@ -96,6 +121,7 @@ pub enum Command {
     },
     Doctor {
         settings: Option<PathBuf>,
+        account: Option<String>,
     },
 }
 
@@ -154,11 +180,12 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
             Ok(Command::Track { tag })
         }
         ("status", _) => {
-            let options = Options::parse(rest, &["--watch", "--json", "--all"], &[])?;
+            let options = Options::parse(rest, &["--watch", "--json", "--all"], &["--account"])?;
             Ok(Command::Status {
                 watch: options.has("--watch"),
                 json: options.has("--json"),
                 all: options.has("--all"),
+                account: options.value("--account"),
             })
         }
         ("decide", _) => parse_decide(rest),
@@ -192,18 +219,50 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         ("unsnooze", [session]) => Ok(Command::Unsnooze {
             session: session_or_all(session),
         }),
+        ("wait", [session, options @ ..]) if !session.starts_with('-') => {
+            let options = Options::parse(options, &[], &["--timeout", "--until"])?;
+            Ok(Command::Wait {
+                session: session.clone(),
+                timeout: options
+                    .value("--timeout")
+                    .map(|seconds| {
+                        seconds
+                            .parse::<u64>()
+                            .ok()
+                            .filter(|seconds| *seconds > 0)
+                            .ok_or_else(|| format!("not a number of seconds: {seconds}"))
+                    })
+                    .transpose()?,
+                until: options
+                    .value("--until")
+                    .map_or(Ok(WaitTarget::Done), |until| {
+                        WaitTarget::parse(&until).ok_or_else(|| {
+                            format!("unknown state {until}: expected done, needs-you or ended")
+                        })
+                    })?,
+            })
+        }
+        ("notify", [message, options @ ..])
+            if !message.starts_with('-') && !message.trim().is_empty() =>
+        {
+            Ok(Command::Notify {
+                message: message.clone(),
+                title: Options::parse(options, &[], &["--title"])?.value("--title"),
+            })
+        }
         ("usage", _) => Ok(Command::Usage {
             refresh: Options::parse(rest, &["--refresh"], &[])?.has("--refresh"),
         }),
         ("install" | "uninstall", _) => {
-            let options = Options::parse(rest, &["--yes"], &["--settings", "--provider"])?;
-            let settings = options.value("--settings").map(PathBuf::from);
+            let options =
+                Options::parse(rest, &["--yes"], &["--settings", "--provider", "--account"])?;
+            let (settings, account) = claude_target(&options)?;
             let yes = options.has("--yes");
             if let Some(provider) = options.value("--provider") {
                 let provider = Provider::from_key(&provider).ok_or("unknown hook provider")?;
                 if provider != Provider::Claude {
-                    if settings.is_some() {
-                        return Err("--settings applies to Claude Code".to_string());
+                    if settings.is_some() || account.is_some() {
+                        return Err("--settings and --account apply to Claude Code".to_string());
                     }
                     return Ok(Command::Integration {
                         provider,
@@ -213,18 +272,37 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
                 }
             }
             Ok(if command == "install" {
-                Command::Install { settings, yes }
+                Command::Install {
+                    settings,
+                    account,
+                    yes,
+                }
             } else {
-                Command::Uninstall { settings, yes }
+                Command::Uninstall {
+                    settings,
+                    account,
+                    yes,
+                }
             })
         }
-        ("doctor", _) => Ok(Command::Doctor {
-            settings: Options::parse(rest, &[], &["--settings"])?
-                .value("--settings")
-                .map(PathBuf::from),
-        }),
+        ("doctor", _) => {
+            let (settings, account) =
+                claude_target(&Options::parse(rest, &[], &["--settings", "--account"])?)?;
+            Ok(Command::Doctor { settings, account })
+        }
         _ => Err(format!("unknown command: {}", args.join(" "))),
     }
+}
+
+fn claude_target(options: &Options) -> Result<(Option<PathBuf>, Option<String>), String> {
+    let (settings, account) = (
+        options.value("--settings").map(PathBuf::from),
+        options.value("--account"),
+    );
+    if settings.is_some() && account.is_some() {
+        return Err("--settings and --account cannot be used together".to_string());
+    }
+    Ok((settings, account))
 }
 
 fn session_or_all(session: &str) -> Option<String> {
@@ -345,7 +423,8 @@ mod tests {
             Ok(Command::Status {
                 watch: false,
                 json: false,
-                all: false
+                all: false,
+                account: None
             })
         );
         assert_eq!(
@@ -353,7 +432,8 @@ mod tests {
             Ok(Command::Status {
                 watch: true,
                 json: true,
-                all: false
+                all: false,
+                account: None
             })
         );
         assert_eq!(
@@ -377,7 +457,8 @@ mod tests {
             Ok(Command::Status {
                 watch: false,
                 json: false,
-                all: true
+                all: true,
+                account: None
             })
         );
         for line in [&["dismiss"][..], &["dismiss", "a", "b"], &["status", "all"]] {
@@ -442,6 +523,93 @@ mod tests {
             &["unsnooze"],
             &["unsnooze", "a", "b"],
             &["usage", "--json"],
+        ] {
+            assert!(parsed(line).is_err(), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn wait_parses_a_session_a_timeout_and_a_target() {
+        assert_eq!(
+            parsed(&["wait", "4c2c"]),
+            Ok(Command::Wait {
+                session: "4c2c".to_string(),
+                timeout: None,
+                until: WaitTarget::Done
+            })
+        );
+        assert_eq!(
+            parsed(&["wait", "4c2c", "--until", "needs-you", "--timeout", "90"]),
+            Ok(Command::Wait {
+                session: "4c2c".to_string(),
+                timeout: Some(90),
+                until: WaitTarget::NeedsYou
+            })
+        );
+        assert_eq!(
+            parsed(&["wait", "4c2c", "--until", "ended"]),
+            Ok(Command::Wait {
+                session: "4c2c".to_string(),
+                timeout: None,
+                until: WaitTarget::Ended
+            })
+        );
+        for line in [
+            &["wait"][..],
+            &["wait", "--timeout", "5"],
+            &["wait", "a", "b"],
+            &["wait", "a", "--timeout"],
+            &["wait", "a", "--timeout", "0"],
+            &["wait", "a", "--timeout", "-3"],
+            &["wait", "a", "--timeout", "soon"],
+            &["wait", "a", "--until", "finished"],
+            &["wait", "a", "--until"],
+            &["wait", "a", "--json"],
+        ] {
+            assert!(parsed(line).is_err(), "{line:?}");
+        }
+    }
+
+    #[test]
+    fn wait_and_notify_document_their_options_and_exit_codes() {
+        assert!(USAGE.contains(
+            "beacon wait <session-id-or-unique-prefix> [--timeout <seconds>] [--until done|needs-you|ended]"
+        ));
+        assert!(USAGE.contains("beacon notify \"<message>\" [--title <text>]"));
+        for code in [
+            "0 the state was reached",
+            "2 the timeout passed",
+            "3 the session ended",
+            "4 the turn stopped",
+        ] {
+            assert!(USAGE.contains(code), "{code}");
+        }
+    }
+
+    #[test]
+    fn notify_parses_a_message_and_an_optional_title() {
+        assert_eq!(
+            parsed(&["notify", "Build finished"]),
+            Ok(Command::Notify {
+                message: "Build finished".to_string(),
+                title: None
+            })
+        );
+        assert_eq!(
+            parsed(&["notify", "Build finished", "--title", "CI"]),
+            Ok(Command::Notify {
+                message: "Build finished".to_string(),
+                title: Some("CI".to_string())
+            })
+        );
+        for line in [
+            &["notify"][..],
+            &["notify", ""],
+            &["notify", "  "],
+            &["notify", "--title", "CI", "text"],
+            &["notify", "text", "--title"],
+            &["notify", "a", "b"],
+            &["notify", "a", "--sound", "x"],
         ] {
             assert!(parsed(line).is_err(), "{line:?}");
         }
@@ -546,6 +714,7 @@ mod tests {
             parsed(&["install"]),
             Ok(Command::Install {
                 settings: None,
+                account: None,
                 yes: false
             })
         );
@@ -553,15 +722,62 @@ mod tests {
             parsed(&["uninstall", "--yes", "--settings", r"C:\t\s.json"]),
             Ok(Command::Uninstall {
                 settings: Some(PathBuf::from(r"C:\t\s.json")),
+                account: None,
                 yes: true
             })
         );
         assert_eq!(
             parsed(&["doctor", "--settings", "s.json"]),
             Ok(Command::Doctor {
-                settings: Some(PathBuf::from("s.json"))
+                settings: Some(PathBuf::from("s.json")),
+                account: None
             })
         );
+    }
+
+    #[test]
+    fn the_account_option_selects_a_claude_account_instead_of_a_settings_path() {
+        assert_eq!(
+            parsed(&["install", "--account", "Personal", "--yes"]),
+            Ok(Command::Install {
+                settings: None,
+                account: Some("Personal".to_string()),
+                yes: true
+            })
+        );
+        assert_eq!(
+            parsed(&["uninstall", "--account", "spare"]),
+            Ok(Command::Uninstall {
+                settings: None,
+                account: Some("spare".to_string()),
+                yes: false
+            })
+        );
+        assert_eq!(
+            parsed(&["doctor", "--account", "Client"]),
+            Ok(Command::Doctor {
+                settings: None,
+                account: Some("Client".to_string())
+            })
+        );
+        assert_eq!(
+            parsed(&["status", "--account", "Client", "--json"]),
+            Ok(Command::Status {
+                watch: false,
+                json: true,
+                all: false,
+                account: Some("Client".to_string())
+            })
+        );
+        for line in [
+            &["install", "--account", "a", "--settings", "s.json"][..],
+            &["doctor", "--settings", "s.json", "--account", "a"],
+            &["install", "--provider", "codex", "--account", "a"],
+            &["install", "--account"],
+            &["status", "--account", "--json"],
+        ] {
+            assert!(parsed(line).is_err(), "{line:?}");
+        }
     }
 
     #[test]

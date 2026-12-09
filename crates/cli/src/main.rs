@@ -3,16 +3,18 @@ mod jump;
 mod platform;
 mod status;
 mod usage;
+mod wait;
 
 use args::Command;
 use beacon_cli::Context;
+use beacon_cli::accounts;
 use beacon_cli::doctor;
-use beacon_cli::installer::{self, Paths};
+use beacon_cli::installer;
 use beacon_cli::integrations::Integration;
 use beacon_core::prompts::PromptPath;
 use beacon_core::{
     AccountSources, ClaudeAgentsLister, ClaudeUsageProber, Config, ControlClient, Core,
-    CoreOptions, Reply, Request, claude_json_path, claude_projects_dir, home_dir, now_ms,
+    CoreOptions, Reply, Request, Snapshot, claude_json_path, claude_projects_dir, home_dir, now_ms,
 };
 use std::io;
 use std::path::{Path, PathBuf};
@@ -58,7 +60,12 @@ fn run(command: Command) -> Result<ExitCode, String> {
             println!("Beacon core stopped.");
             Ok(ExitCode::SUCCESS)
         }
-        Command::Status { watch, json, all } => status::run(&beacon_home()?, watch, json, all),
+        Command::Status {
+            watch,
+            json,
+            all,
+            account,
+        } => status::run(&beacon_home()?, watch, json, all, account.as_deref()),
         Command::Track { tag } => {
             let helper = std::env::current_exe()
                 .context("cannot locate the running Beacon CLI")?
@@ -84,6 +91,16 @@ fn run(command: Command) -> Result<ExitCode, String> {
         Command::Jump { session } => jump::jump(&beacon_home()?, &session),
         Command::Where { session } => jump::locate(&beacon_home()?, &session),
         Command::Prompt { session, text } => queue_prompt(&beacon_home()?, &session, text),
+        Command::Wait {
+            session,
+            timeout,
+            until,
+        } => wait::run(&beacon_home()?, &session, timeout, until),
+        Command::Notify { message, title } => {
+            request(&beacon_home()?, &Request::Notify { message, title })?;
+            println!("Notification sent.");
+            Ok(ExitCode::SUCCESS)
+        }
         Command::Snooze { session, minutes } => snooze(&beacon_home()?, session, Some(minutes)),
         Command::Unsnooze { session } => snooze(&beacon_home()?, session, None),
         Command::Usage { refresh } => {
@@ -100,12 +117,26 @@ fn run(command: Command) -> Result<ExitCode, String> {
             print!("{}", usage::render(&snapshot, &ended, now_ms()));
             Ok(ExitCode::SUCCESS)
         }
-        Command::Install { settings, yes } => {
-            print!("{}", installer::install(&Paths::resolve(settings)?, yes)?);
+        Command::Install {
+            settings,
+            account,
+            yes,
+        } => {
+            print!(
+                "{}",
+                installer::install(&accounts::claude_paths(settings, account.as_deref())?, yes)?
+            );
             Ok(ExitCode::SUCCESS)
         }
-        Command::Uninstall { settings, yes } => {
-            print!("{}", installer::uninstall(&Paths::resolve(settings)?, yes)?);
+        Command::Uninstall {
+            settings,
+            account,
+            yes,
+        } => {
+            print!(
+                "{}",
+                installer::uninstall(&accounts::claude_paths(settings, account.as_deref())?, yes)?
+            );
             Ok(ExitCode::SUCCESS)
         }
         Command::Integration {
@@ -116,8 +147,9 @@ fn run(command: Command) -> Result<ExitCode, String> {
             print!("{}", Integration::resolve(provider)?.change(install, yes)?);
             Ok(ExitCode::SUCCESS)
         }
-        Command::Doctor { settings } => {
-            let (report, healthy) = doctor::run(&Paths::resolve(settings)?);
+        Command::Doctor { settings, account } => {
+            let (report, healthy) =
+                doctor::run(&accounts::claude_paths(settings, account.as_deref())?);
             print!("{report}");
             Ok(if healthy {
                 ExitCode::SUCCESS
@@ -158,6 +190,10 @@ fn resolve_session(home: &Path, prefix: &str) -> Result<String, String> {
     let snapshot = request(home, &Request::Snapshot)?
         .snapshot
         .ok_or("the Beacon core sent no snapshot")?;
+    pick_session(&snapshot, prefix)
+}
+
+fn pick_session(snapshot: &Snapshot, prefix: &str) -> Result<String, String> {
     let ids: Vec<&str> = snapshot
         .sessions
         .iter()
@@ -287,8 +323,9 @@ fn daemon() -> Result<ExitCode, String> {
         },
         AccountSources {
             claude_json: claude_json_path(),
-            prober: Some(Box::new(ClaudeUsageProber)),
+            prober: Some(Box::new(ClaudeUsageProber::default())),
             projects_dir: claude_projects_dir(),
+            discover_accounts: true,
         },
     ) {
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => return Err(error.to_string()),

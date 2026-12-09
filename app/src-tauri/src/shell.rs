@@ -1,3 +1,5 @@
+use crate::alerts::{AlertEntry, AlertKind, AlertLog};
+use crate::away::{self, AwayWatch};
 use crate::displays::{DisplayChoice, target};
 use crate::feed::{self, Feed};
 use crate::geometry::{
@@ -17,10 +19,11 @@ use crate::positions::{
     self, AttentionStyle, StartMode, Style, UiSettings, UiSettingsChange, Visibility,
 };
 use crate::sounds::sound_for;
-use crate::toasts::Toaster;
+use crate::toasts::{self, Alert, Toaster, verb};
 use crate::tray::{self, Tray};
+use crate::usage_limits::UsageWatch;
 use crate::wakes::Wakes;
-use beacon_core::{Request, Snapshot};
+use beacon_core::{Notice, Request, Snapshot, now_ms};
 use serde::Serialize;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -29,7 +32,6 @@ use std::sync::Arc;
 use std::thread;
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, WebviewWindow};
-use tauri_plugin_notification::NotificationExt;
 
 const HOVER_CLOSE: Duration = Duration::from_millis(400);
 const CLOSE_DELAY: Duration = Duration::from_millis(160);
@@ -49,6 +51,9 @@ pub enum Action {
     FinishClosing(u64),
     PanelHeight(f64),
     FlushToasts,
+    Notice(Notice),
+    AwayChanged,
+    ClearAlerts,
     ToastFocus(Vec<String>),
     AcknowledgeFocus(Vec<String>),
     PeekGains(Vec<String>, Vec<String>),
@@ -128,6 +133,9 @@ pub struct Shell {
     revealed: Option<Instant>,
     settings_requested: bool,
     wakes: Wakes,
+    away: AwayWatch,
+    alert_log: AlertLog,
+    usage_watch: UsageWatch,
 }
 
 thread_local! {
@@ -184,6 +192,9 @@ impl Shell {
             pin_released: None,
             revealed: None,
             settings_requested: false,
+            away: AwayWatch::new(&feed.home),
+            alert_log: AlertLog::load(&feed.home),
+            usage_watch: UsageWatch::default(),
             feed,
         }
     }
@@ -263,6 +274,7 @@ impl Shell {
                 jump::resolve_focus(&self.app, self.snapshot.as_ref(), Action::ToastFocus)
             }
             Action::ToastFocus(focused) => self.flush_toasts(&focused),
+            Action::Notice(notice) => self.show_notice(&notice),
             Action::AcknowledgeFocus(focused) => {
                 jump::acknowledge_focused(&self.feed.home, self.snapshot.as_ref(), &focused)
             }
@@ -308,6 +320,8 @@ impl Shell {
                 self.settings_requested = self.mode().is_some();
             }
             Action::PreviewAttention => self.preview(),
+            Action::AwayChanged => self.away.reload(&self.feed.home),
+            Action::ClearAlerts => self.clear_alerts(),
             Action::Recheck => {}
             Action::Quit => return self.quit(),
         }
@@ -318,6 +332,7 @@ impl Shell {
         pill::set_panel_open(mode.is_some());
         pill::watch_presses(mode.is_some_and(|mode| mode != Mode::Pinned));
         self.settle();
+        self.check_away();
     }
 
     fn put_away(&mut self) {
@@ -784,6 +799,12 @@ impl Shell {
                 post(&app, Action::FlushToasts);
             });
         }
+        if let Some(current) = &snapshot {
+            let entered = self.toaster.take_entered();
+            self.record_alerts(&entered);
+            self.away.entered(&entered);
+            self.watch_usage(current);
+        }
         if let Some(current) = &snapshot
             && let Some(sound) = sound_for(
                 self.snapshot.as_ref(),
@@ -823,15 +844,106 @@ impl Shell {
         else {
             return;
         };
-        if let Err(error) = self
-            .app
-            .notification()
-            .builder()
-            .title(toast.title)
-            .body(toast.body)
-            .show()
+        let decision = toast.decision.filter(|id| {
+            self.snapshot
+                .as_ref()
+                .is_some_and(|snapshot| snapshot.pending.iter().any(|request| request.id == *id))
+        });
+        toasts::show(&self.app, &toast.title, &toast.body, decision);
+    }
+
+    fn show_notice(&self, notice: &Notice) {
+        if positions::ui_settings(&self.feed.home).toasts_enabled {
+            toasts::show(
+                &self.app,
+                notice.title.as_deref().unwrap_or("Beacon"),
+                &notice.message,
+                None,
+            );
+        }
+    }
+
+    fn publish_alerts(&self) {
+        if self.panel.is_some()
+            && let Err(error) =
+                self.app
+                    .emit_to(PANEL, "beacon://alerts", self.alert_log.newest_first())
         {
-            log_error!("cannot show a toast: {error}");
+            log_error!("cannot send the alerts to the panel: {error}");
+        }
+    }
+
+    fn record(&mut self, entries: Vec<AlertEntry>) {
+        if let Err(error) = self.alert_log.record(entries) {
+            log_error!("cannot save the alert history: {error}");
+        }
+        self.publish_alerts();
+    }
+
+    fn clear_alerts(&mut self) {
+        if let Err(error) = self.alert_log.clear() {
+            log_error!("cannot clear the alert history: {error}");
+        }
+        self.publish_alerts();
+    }
+
+    fn record_alerts(&mut self, entered: &[Alert]) {
+        let t_ms = now_ms();
+        let entries: Vec<AlertEntry> = entered
+            .iter()
+            .filter_map(|alert| {
+                Some(AlertEntry {
+                    t_ms,
+                    kind: AlertKind::of(alert.state)?,
+                    session_id: Some(alert.session_id.clone()),
+                    session: alert.name.clone(),
+                    what: verb(alert.state)?.to_string(),
+                    detail: alert
+                        .request
+                        .clone()
+                        .or_else(|| alert.activity.clone())
+                        .unwrap_or_default(),
+                })
+            })
+            .collect();
+        if !entries.is_empty() {
+            self.record(entries);
+        }
+    }
+
+    fn watch_usage(&mut self, snapshot: &Snapshot) {
+        let crossings = self.usage_watch.observe(snapshot.account_usage.as_ref());
+        if crossings.is_empty() {
+            return;
+        }
+        if self.settings.toasts_enabled {
+            for crossing in &crossings {
+                toasts::show(&self.app, &crossing.title(), crossing.body(), None);
+            }
+        }
+        let t_ms = now_ms();
+        self.record(
+            crossings
+                .iter()
+                .map(|crossing| AlertEntry {
+                    t_ms,
+                    kind: AlertKind::Usage,
+                    session_id: None,
+                    session: "Claude usage".to_string(),
+                    what: crossing.title(),
+                    detail: crossing.body().to_string(),
+                })
+                .collect(),
+        );
+    }
+
+    fn check_away(&mut self) {
+        let poll = self.away.poll(self.snapshot.as_ref(), Instant::now());
+        if let Some((settings, push)) = poll.send {
+            away::send_in_background(settings, push);
+        }
+        if let Some(delay) = poll.again {
+            self.recheck_after(delay);
         }
     }
 }

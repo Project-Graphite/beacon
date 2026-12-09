@@ -42,3 +42,10 @@ export function promptStatus(prompt: Prompt): string {
 export function queuedPrompts(session: Session): number {
   return session.prompts.filter((prompt) => prompt.status === 'queued').length;
 }
+
+export function queuedTitle(session: Session): string | null {
+  const queued = session.prompts.filter((prompt) => prompt.status === 'queued');
+  return queued.length === 0
+    ? null
+    : [queued.length === 1 ? '1 queued prompt' : `${queued.length} queued prompts`, ...queued.map((prompt) => `• ${prompt.preview}`)].join('\n');
+}

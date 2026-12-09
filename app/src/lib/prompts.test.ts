@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Prompt, Session, SessionState } from '../beacon';
-import { promptPath, promptStatus, queuedPrompts, recentPrompts } from './prompts.ts';
+import { promptPath, promptStatus, queuedPrompts, queuedTitle, recentPrompts } from './prompts.ts';
 
 const session = (state: SessionState, entrypoint: string | null = 'cli', prompts: Prompt[] = []) =>
   ({ session_id: 's', provider: 'claude', state, entrypoint, prompts }) as Session;
@@ -79,4 +79,14 @@ test('a status reads as its name, with the reason after a failure', () => {
 test('only queued prompts count as queued', () => {
   assert.equal(queuedPrompts(session('working', 'cli', [prompt(1, 'queued'), prompt(2, 'delivered'), prompt(3, 'queued')])), 2);
   assert.equal(queuedPrompts(session('working')), 0);
+});
+
+test('the queued-prompt tooltip counts and lists the queued prompts only', () => {
+  assert.equal(queuedTitle(session('working')), null);
+  assert.equal(queuedTitle(session('working', 'cli', [prompt(1, 'delivered')])), null);
+  assert.equal(queuedTitle(session('working', 'cli', [prompt(1, 'queued')])), '1 queued prompt\n• prompt 1');
+  assert.equal(
+    queuedTitle(session('working', 'cli', [prompt(1, 'queued'), prompt(2, 'failed'), prompt(3, 'queued')])),
+    '2 queued prompts\n• prompt 1\n• prompt 3',
+  );
 });

@@ -42,7 +42,7 @@ fn a_healthy_installation_passes_every_check() {
         [
             format!("ok   helper: {}", paths.helper().display()),
             format!(
-                "ok   hooks: all 23 handlers registered in {}",
+                "ok   hooks: all 22 handlers registered in {}",
                 paths.settings.display()
             ),
             "ok   disableAllHooks: not set".to_string(),

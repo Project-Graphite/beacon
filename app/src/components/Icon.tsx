@@ -14,6 +14,8 @@ export type IconName =
   | 'box'
   | 'dash'
   | 'bell'
+  | 'history'
+  | 'archive'
   | 'pin';
 
 const QUESTION = (
@@ -50,6 +52,13 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M6.25 9.75 2.5 13.5" />
     </>
   ),
+  history: (
+    <>
+      <circle cx="8" cy="8" r="5.75" />
+      <path d="M8 4.75V8l2.25 1.5" />
+    </>
+  ),
+  archive: <path d="M2.5 3.75h11v2.75h-11ZM3.5 6.5v6.25h9V6.5M6.25 9h3.5" />,
   chevron: <path d="m6 4 4 4-4 4" />,
   check: <path d="m3.5 8.5 3 3 6-7" />,
   cross: <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />,

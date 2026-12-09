@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { cachedDetail, getDetail, type PendingDecision, type Session, type SessionDetail } from '../beacon';
+import { useAccountCount } from '../hooks/useAccountCount';
+import { accountTag } from '../lib/accounts.ts';
 import { errorText } from '../lib/format.ts';
 import { reservedDetailHeight } from '../lib/steps.ts';
 import type { JumpReport } from '../lib/jump.ts';
@@ -91,6 +93,7 @@ export function SessionView({
     };
   }, [session.session_id, session.event_count]);
 
+  const account = accountTag(session, useAccountCount());
   const phrase = statePhrase(session);
   const reserved = detail ? 0 : reservedDetailHeight(session);
   const meta = metaItems(session);
@@ -105,6 +108,11 @@ export function SessionView({
       </span>
     ),
     session.entrypoint && <span key="surface">{surface(session).label}</span>,
+    account && (
+      <span key="account" title="Claude account">
+        {account}
+      </span>
+    ),
   ].filter(Boolean);
 
   return (

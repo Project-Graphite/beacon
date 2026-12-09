@@ -1,5 +1,6 @@
 use crate::{Context, connect, platform};
 use beacon_cli::surface_label;
+use beacon_core::accounts;
 use beacon_core::{Provider, Reply, Session, Snapshot, now_ms, one_line, redact, redact_json};
 use std::cmp::Reverse;
 use std::io::Write;
@@ -15,13 +16,22 @@ const SESSION_NAME_CHARS: usize = 32;
 const PROJECT_CHARS: usize = 20;
 const EXPIRY_SHOWN_MS: u64 = 15 * 60 * 1000;
 
-pub fn run(home: &Path, watch: bool, json: bool, all: bool) -> Result<ExitCode, String> {
+pub fn run(
+    home: &Path,
+    watch: bool,
+    json: bool,
+    all: bool,
+    account: Option<&str>,
+) -> Result<ExitCode, String> {
+    let account = account
+        .map(|wanted| accounts::find(&accounts::list(home), wanted).map(|found| found.name.clone()))
+        .transpose()?;
     let mut client = connect(home)?;
     if !watch {
         let reply = client
             .request(&beacon_core::Request::Snapshot)
             .context("the Beacon core did not answer")?;
-        let snapshot = shown(snapshot_of(reply)?, all);
+        let snapshot = shown(in_account(snapshot_of(reply)?, account.as_deref()), all);
         if json {
             println!("{}", to_json(&snapshot)?);
         } else {
@@ -46,7 +56,10 @@ pub fn run(home: &Path, watch: bool, json: bool, all: bool) -> Result<ExitCode, 
         let fresh = match receiver.recv_timeout(REDRAW_INTERVAL) {
             Ok(update) => {
                 latest = Some(shown(
-                    snapshot_of(update.context("the Beacon core subscription failed")?)?,
+                    in_account(
+                        snapshot_of(update.context("the Beacon core subscription failed")?)?,
+                        account.as_deref(),
+                    ),
                     all,
                 ));
                 true
@@ -75,6 +88,15 @@ fn snapshot_of(reply: Reply) -> Result<Snapshot, String> {
             .error
             .unwrap_or_else(|| "the Beacon core sent no snapshot".to_string())
     })
+}
+
+fn in_account(mut snapshot: Snapshot, account: Option<&str>) -> Snapshot {
+    if let Some(account) = account {
+        snapshot
+            .sessions
+            .retain(|session| session.account.as_deref() == Some(account));
+    }
+    snapshot
 }
 
 fn shown(mut snapshot: Snapshot, all: bool) -> Snapshot {
@@ -465,6 +487,40 @@ ID  PROJECT  TOOL  INPUT  AGE
         assert_eq!(flags(&working), "q:2");
         working.prompts.truncate(1);
         assert_eq!(flags(&working), "");
+    }
+
+    #[test]
+    fn an_account_filter_keeps_only_that_accounts_sessions() {
+        let in_profile = |id: &str, account: Option<&str>| Session {
+            account: account.map(str::to_string),
+            ..session(id, SessionState::Idle, NOW)
+        };
+        let snapshot = Snapshot {
+            ended_count: 0,
+            sessions: vec![
+                in_profile("aaaaaaaa", Some("Personal")),
+                in_profile("bbbbbbbb", Some("Client")),
+                in_profile("cccccccc", None),
+            ],
+            pending: Vec::new(),
+            resolved: Vec::new(),
+            snoozed_until_ms: None,
+            account_usage: None,
+            config: beacon_core::Config::default().live(),
+        };
+        let ids = |snapshot: &Snapshot| -> Vec<String> {
+            snapshot
+                .sessions
+                .iter()
+                .map(|session| session.session_id.clone())
+                .collect()
+        };
+        assert_eq!(ids(&in_account(snapshot.clone(), None)).len(), 3);
+        assert_eq!(
+            ids(&in_account(snapshot.clone(), Some("Client"))),
+            ["bbbbbbbb"]
+        );
+        assert!(ids(&in_account(snapshot, Some("spare"))).is_empty());
     }
 
     #[test]

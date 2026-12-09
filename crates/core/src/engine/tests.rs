@@ -3405,3 +3405,96 @@ fn a_pid_with_a_changed_creation_time_no_longer_keeps_a_session_alive() {
     fixture.engine.reconcile(Vec::new(), now_ms());
     assert_eq!(fixture.state(), SessionState::Ended);
 }
+
+#[test]
+fn an_ended_session_is_written_to_the_history_once() {
+    let mut fixture = fixture();
+    fixture.send(&custom(
+        "UserPromptSubmit",
+        json!({"prompt": "Fix the build"}),
+    ));
+    fixture.send(&custom(
+        "Stop",
+        json!({"last_assistant_message": "The build is fixed."}),
+    ));
+    let history = |engine: &mut Engine| {
+        engine
+            .control(Request::History { limit: 10 })
+            .history
+            .unwrap()
+    };
+    assert!(history(&mut fixture.engine).is_empty());
+    fixture.send(SESSION_END);
+    fixture.engine.check_stalls(now_ms());
+    let entries = history(&mut fixture.engine);
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0].session_id, SESSION);
+    assert_eq!(entries[0].title, "Fix the build");
+    assert_eq!(
+        entries[0].last_message.as_deref(),
+        Some("The build is fixed.")
+    );
+    assert!(entries[0].ended_ms >= entries[0].started_ms);
+    fixture.engine.check_stalls(now_ms() + ENDED_KEPT_MS * 2);
+    assert!(!fixture.engine.has_session(SESSION));
+    assert_eq!(history(&mut fixture.engine).len(), 1);
+}
+
+#[test]
+fn history_requests_are_newest_first_and_limited() {
+    let mut fixture = fixture();
+    for (id, ended_ms) in [("a", 1000), ("b", 2000), ("c", 3000)] {
+        let mut session = Session::new(id, ended_ms - 500);
+        session.event_count = 1;
+        session.state = SessionState::Ended;
+        session.ended_ms = Some(ended_ms);
+        fixture.engine.sessions.insert(id.to_string(), session);
+        fixture.engine.archive_ended();
+    }
+    let ids: Vec<String> = fixture
+        .engine
+        .control(Request::History { limit: 2 })
+        .history
+        .unwrap()
+        .into_iter()
+        .map(|entry| entry.session_id)
+        .collect();
+    assert_eq!(ids, ["c", "b"]);
+}
+
+#[test]
+fn notices_are_numbered_trimmed_and_kept_for_late_readers() {
+    let mut fixture = fixture();
+    assert!(fixture.engine.notify(None, "   ").is_err());
+    fixture.engine.notify(Some(" CI "), " Build done ").unwrap();
+    fixture.engine.notify(None, &"x".repeat(1000)).unwrap();
+    let notices = fixture.engine.notices_after(0);
+    assert_eq!(notices.len(), 2);
+    assert_eq!(notices[0].title.as_deref(), Some("CI"));
+    assert_eq!(notices[0].message, "Build done");
+    assert_eq!(notices[1].title, None);
+    assert_eq!(notices[1].message.chars().count(), 300);
+    assert_eq!(fixture.engine.latest_notice_id(), notices[1].id);
+    assert!(fixture.engine.notices_after(notices[1].id).is_empty());
+    assert_eq!(fixture.engine.notices_after(notices[0].id), notices[1..]);
+    for _ in 0..40 {
+        fixture.engine.notify(None, "again").unwrap();
+    }
+    assert_eq!(fixture.engine.notices_after(0).len(), 16);
+}
+
+#[test]
+fn a_restart_does_not_count_the_downtime_as_working_time() {
+    let mut session = running_session(None);
+    session.tally.since_ms = 1000;
+    session.tally.working_ms = 5;
+    let bytes = serde_json::to_vec(&PersistedState {
+        sessions: vec![session],
+        snoozed_until_ms: None,
+    })
+    .unwrap();
+    assert!(!String::from_utf8_lossy(&bytes).contains("since_ms"));
+    let restored = Engine::load_sessions(&bytes).unwrap().remove(0);
+    assert_eq!(restored.tally.since_ms, 0);
+    assert_eq!(restored.tally.working_ms, 5);
+}

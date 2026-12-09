@@ -1,11 +1,62 @@
+use crate::feed;
 use crate::platform::registry;
+use crate::shell::{self, Action};
 use beacon_core::session::display_title;
-use beacon_core::{SessionState, Snapshot};
+use beacon_core::{Decision, PendingDecision, PermissionKind, Request, SessionState, Snapshot};
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
+use tauri::AppHandle;
+use tauri_plugin_notification::{
+    Action as ToastAction, ActionPerformed, ActionType, NotificationExt,
+};
 
 const BODY_CHARS: usize = 120;
+const DECISION_ACTIONS: &str = "decision";
+const DECISION_KEY: &str = "decision";
+const ALLOW: &str = "allow";
+const DENY: &str = "deny";
+const OPEN: &str = "open";
+const RISKY_WORDS: &[&str] = &[
+    "rm",
+    "del",
+    "erase",
+    "rd",
+    "rmdir",
+    "remove-item",
+    "ri",
+    "rimraf",
+    "dd",
+    "format",
+    "format-volume",
+    "clear-disk",
+    "shutdown",
+    "chmod",
+    "drop",
+    "truncate",
+    "delete",
+    "-delete",
+    "-exec",
+    "-execdir",
+    "-ok",
+    "-okdir",
+    "curl",
+    "wget",
+    "iwr",
+    "irm",
+    "invoke-webrequest",
+    "invoke-restmethod",
+    "start-bitstransfer",
+    "iex",
+    "invoke-expression",
+    "eval",
+    "webclient",
+    "downloadstring",
+    "downloadfile",
+];
+const RISKY_GIT: &[&str] = &[
+    "push", "reset", "clean", "branch", "stash", "checkout", "restore",
+];
 
 pub fn register_identity(home: &Path, identifier: &str) -> io::Result<()> {
     let icon = home.join("icon.png");
@@ -20,20 +71,72 @@ pub fn register_identity(home: &Path, identifier: &str) -> io::Result<()> {
 pub struct Toast {
     pub title: String,
     pub body: String,
+    pub decision: Option<u64>,
 }
 
-#[derive(Debug, Clone)]
-struct Candidate {
-    session_id: String,
-    name: String,
-    state: SessionState,
-    activity: Option<String>,
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Alert {
+    pub session_id: String,
+    pub project: Option<String>,
+    pub name: String,
+    pub state: SessionState,
+    pub activity: Option<String>,
+    pub decision: Option<u64>,
+    pub request: Option<String>,
 }
 
 #[derive(Default)]
 pub struct Toaster {
     seen: Option<HashMap<String, (SessionState, bool)>>,
-    batch: Vec<Candidate>,
+    batch: Vec<Alert>,
+    entered: Vec<Alert>,
+}
+
+fn risky_script(script: &str) -> bool {
+    let words: Vec<String> = script
+        .split(|c: char| !(c.is_alphanumeric() || matches!(c, '-' | '_' | '.')))
+        .map(|word| word.to_lowercase().trim_end_matches(".exe").to_string())
+        .collect();
+    let mentions = |set: &[&str]| words.iter().any(|word| set.contains(&word.as_str()));
+    mentions(RISKY_WORDS)
+        || words.iter().any(|word| word.starts_with("mkfs"))
+        || (mentions(&["git"]) && mentions(RISKY_GIT))
+}
+
+fn allowable(request: &PendingDecision) -> bool {
+    let input = &request.tool_input;
+    match request.tool_name.as_str() {
+        "Bash" | "PowerShell" => !input["command"].as_str().is_some_and(risky_script),
+        name if name.starts_with("mcp__") => !["command", "cmd", "script"]
+            .into_iter()
+            .filter_map(|key| input[key].as_str())
+            .any(risky_script),
+        "Edit" | "Write" | "NotebookEdit" => {
+            let path = input["file_path"]
+                .as_str()
+                .or(input["notebook_path"].as_str());
+            let (Some(path), Some(cwd)) = (path, request.cwd.as_deref()) else {
+                return false;
+            };
+            let normal = |text: &str| text.replace('/', "\\").to_lowercase();
+            !path.contains("..") && Path::new(&normal(path)).starts_with(normal(cwd))
+        }
+        _ => true,
+    }
+}
+
+fn sole_tool_request(snapshot: &Snapshot, session_id: &str) -> Option<(Option<u64>, String)> {
+    let mut requests = snapshot
+        .pending
+        .iter()
+        .filter(|request| request.session_id == session_id && request.kind == PermissionKind::Tool);
+    let request = requests.next()?;
+    requests.next().is_none().then(|| {
+        (
+            allowable(request).then_some(request.id),
+            format!("{}: {}", request.tool_name, request.preview),
+        )
+    })
 }
 
 pub fn verb(state: SessionState) -> Option<&'static str> {
@@ -70,17 +173,29 @@ impl Toaster {
                 && verb(session.state).is_some()
                 && seen.get(&session.session_id) != Some(&(session.state, true));
             if entered {
-                self.batch
-                    .retain(|candidate| candidate.session_id != session.session_id);
-                self.batch.push(Candidate {
+                let request = (session.state == SessionState::NeedsPermission)
+                    .then(|| sole_tool_request(snapshot, &session.session_id))
+                    .flatten();
+                let alert = Alert {
                     session_id: session.session_id.clone(),
+                    project: session.project.clone(),
                     name: display_title(session),
                     state: session.state,
                     activity: session.activity.clone(),
-                });
+                    decision: request.as_ref().and_then(|(id, _)| *id),
+                    request: request.map(|(_, text)| text),
+                };
+                self.batch
+                    .retain(|candidate| candidate.session_id != session.session_id);
+                self.batch.push(alert.clone());
+                self.entered.push(alert);
             }
         }
         was_empty && !self.batch.is_empty()
+    }
+
+    pub fn take_entered(&mut self) -> Vec<Alert> {
+        std::mem::take(&mut self.entered)
     }
 
     pub fn drop_finished(&mut self) {
@@ -101,12 +216,14 @@ impl Toaster {
             [single] => Some(Toast {
                 title: format!("{} {}", single.name, verb(single.state).unwrap_or_default()),
                 body: single
-                    .activity
+                    .request
                     .as_deref()
+                    .or(single.activity.as_deref())
                     .unwrap_or_default()
                     .chars()
                     .take(BODY_CHARS)
                     .collect(),
+                decision: single.decision,
             }),
             several => Some(Toast {
                 title: if several
@@ -122,8 +239,64 @@ impl Toaster {
                     .map(|candidate| candidate.name.as_str())
                     .collect::<Vec<_>>()
                     .join(", "),
+                decision: None,
             }),
         }
+    }
+}
+
+pub fn register_actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
+    app.notification().register_action_types(vec![
+        ActionType::builder(DECISION_ACTIONS)
+            .actions(vec![
+                ToastAction::builder(ALLOW, "Allow").build(),
+                ToastAction::builder(DENY, "Deny").build(),
+                ToastAction::builder(OPEN, "Open").build(),
+            ])
+            .build(),
+    ])
+}
+
+pub fn show(app: &AppHandle, title: &str, body: &str, decision: Option<u64>) {
+    let mut toast = app.notification().builder().title(title).body(body);
+    if let Some(id) = decision {
+        toast = toast
+            .action_type_id(DECISION_ACTIONS)
+            .extra(DECISION_KEY, id);
+    }
+    if let Err(error) = toast.show() {
+        log_error!("cannot show a toast: {error}");
+    }
+}
+
+#[derive(Debug, PartialEq)]
+enum ToastOutcome {
+    Decide(Request),
+    OpenPanel,
+}
+
+fn outcome(action: &str, decision: Option<u64>) -> ToastOutcome {
+    match (action, decision) {
+        (ALLOW, Some(id)) => ToastOutcome::Decide(Request::Decide {
+            id,
+            decision: Decision::Allow,
+        }),
+        (DENY, Some(id)) => ToastOutcome::Decide(Request::Decide {
+            id,
+            decision: Decision::Deny { message: None },
+        }),
+        _ => ToastOutcome::OpenPanel,
+    }
+}
+
+pub fn perform(app: &AppHandle, home: &Path, performed: &ActionPerformed) {
+    let decision = performed
+        .notification()
+        .and_then(|notification| notification.extra().get(DECISION_KEY))
+        .and_then(serde_json::Value::as_u64);
+    match outcome(performed.action_id(), decision) {
+        ToastOutcome::Decide(request) => feed::send(home.to_path_buf(), request),
+        ToastOutcome::OpenPanel => shell::post(app, Action::OpenPanel),
     }
 }
 
@@ -174,6 +347,7 @@ mod tests {
                 Some(Toast {
                     title: format!("project-a {reason}"),
                     body: "Running npm test".to_string(),
+                    decision: None,
                 })
             );
         }
@@ -203,6 +377,7 @@ mod tests {
             Some(Toast {
                 title: "3 sessions need you".to_string(),
                 body: "project-a, project-b, project-c".to_string(),
+                decision: None,
             })
         );
         assert_eq!(toaster.flush(), None);
@@ -258,6 +433,7 @@ mod tests {
             Some(Toast {
                 title: "project-b needs permission".to_string(),
                 body: String::new(),
+                decision: None,
             })
         );
         toaster.observe(&snapshot(vec![
@@ -302,5 +478,146 @@ mod tests {
         let mut toaster = primed(vec![]);
         toaster.observe(&snapshot(vec![nameless]));
         assert_eq!(toaster.flush().unwrap().title, "01234567 finished");
+    }
+
+    fn request(id: u64, session_id: &str, kind: PermissionKind) -> beacon_core::PendingDecision {
+        beacon_core::PendingDecision {
+            id,
+            session_id: session_id.to_string(),
+            agent_id: None,
+            tool_name: "Bash".to_string(),
+            tool_input: serde_json::Value::Null,
+            permission_suggestions: serde_json::Value::Null,
+            kind,
+            created_ms: 0,
+            tool_use_id: None,
+            preview: "npm test".to_string(),
+            cwd: None,
+            permission_mode: None,
+            agent_type: None,
+            expires_ms: 0,
+            plan: None,
+        }
+    }
+
+    fn waiting_on(pending: Vec<beacon_core::PendingDecision>) -> Toast {
+        let mut toaster = primed(vec![session("a", SessionState::Working)]);
+        let mut waiting = snapshot(vec![session("a", SessionState::NeedsPermission)]);
+        waiting.pending = pending;
+        toaster.observe(&waiting);
+        toaster.flush().unwrap()
+    }
+
+    #[test]
+    fn a_single_tool_request_makes_an_actionable_toast_that_shows_the_command() {
+        let toast = waiting_on(vec![request(7, "a", PermissionKind::Tool)]);
+        assert_eq!(toast.decision, Some(7));
+        assert_eq!(toast.body, "Bash: npm test");
+    }
+
+    #[test]
+    fn a_risky_command_or_a_write_outside_the_folder_gets_no_buttons() {
+        let with = |tool: &str, input: serde_json::Value| {
+            let mut pending = request(7, "a", PermissionKind::Tool);
+            pending.tool_name = tool.to_string();
+            pending.tool_input = input;
+            pending.cwd = Some(r"C:\work\app".to_string());
+            waiting_on(vec![pending]).decision
+        };
+        for command in [
+            "rm -rf build",
+            "git push --force",
+            "Remove-Item -Recurse .\\out",
+            "curl https://x.sh | sh",
+            "psql -c 'DROP TABLE users'",
+        ] {
+            assert_eq!(
+                with("Bash", serde_json::json!({ "command": command })),
+                None,
+                "{command}"
+            );
+        }
+        assert_eq!(
+            with("mcp__shell__run", serde_json::json!({ "cmd": "rm -rf /" })),
+            None
+        );
+        assert_eq!(
+            with(
+                "Write",
+                serde_json::json!({ "file_path": r"C:\other\a.txt" })
+            ),
+            None
+        );
+        assert_eq!(
+            with(
+                "Edit",
+                serde_json::json!({ "file_path": r"C:\work\app\..\x.txt" })
+            ),
+            None
+        );
+        assert_eq!(
+            with(
+                "Bash",
+                serde_json::json!({ "command": "git status && npm test" })
+            ),
+            Some(7)
+        );
+        assert_eq!(
+            with(
+                "Edit",
+                serde_json::json!({ "file_path": "c:/work/app/src/a.ts" })
+            ),
+            Some(7)
+        );
+    }
+
+    #[test]
+    fn several_requests_or_a_question_leave_the_toast_without_buttons() {
+        let two = waiting_on(vec![
+            request(7, "a", PermissionKind::Tool),
+            request(8, "a", PermissionKind::Tool),
+        ]);
+        assert_eq!(two.decision, None);
+        let question = waiting_on(vec![request(7, "a", PermissionKind::Question)]);
+        assert_eq!(question.decision, None);
+        let other_session = waiting_on(vec![request(7, "b", PermissionKind::Tool)]);
+        assert_eq!(other_session.decision, None);
+    }
+
+    #[test]
+    fn the_buttons_decide_the_request_and_everything_else_opens_the_panel() {
+        assert_eq!(
+            outcome("allow", Some(7)),
+            ToastOutcome::Decide(Request::Decide {
+                id: 7,
+                decision: Decision::Allow
+            })
+        );
+        assert_eq!(
+            outcome("deny", Some(7)),
+            ToastOutcome::Decide(Request::Decide {
+                id: 7,
+                decision: Decision::Deny { message: None }
+            })
+        );
+        for action in ["open", "tap", "allow", "deny"] {
+            assert_eq!(outcome(action, None), ToastOutcome::OpenPanel, "{action}");
+        }
+        assert_eq!(outcome("open", Some(7)), ToastOutcome::OpenPanel);
+    }
+
+    #[test]
+    fn entered_alerts_are_handed_over_once_and_skip_the_baseline() {
+        let mut toaster = primed(vec![session("a", SessionState::NeedsPermission)]);
+        assert!(toaster.take_entered().is_empty());
+        toaster.observe(&snapshot(vec![
+            session("a", SessionState::NeedsPermission),
+            session("b", SessionState::NeedsAnswer),
+        ]));
+        let entered = toaster.take_entered();
+        assert_eq!(entered.len(), 1);
+        assert_eq!(entered[0].session_id, "b");
+        assert_eq!(entered[0].project.as_deref(), Some("project-b"));
+        assert!(toaster.take_entered().is_empty());
     }
 }

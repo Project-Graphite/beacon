@@ -27,3 +27,19 @@ export function usageTitle(usage: AccountUsage, now: number, failure: string | n
     .filter(Boolean)
     .join('\n');
 }
+
+export type UsageLevel = 'normal' | 'warning' | 'critical';
+
+export const usageLevel = (percent: number | null): UsageLevel =>
+  percent === null || percent < 80 ? 'normal' : percent < 95 ? 'warning' : 'critical';
+
+export const ringFraction = (percent: number | null): number => Math.min(1, Math.max(0, (percent ?? 0) / 100));
+
+export function ringTitle(usage: AccountUsage, now: number, failure: string | null): string {
+  return [
+    usage.seven_day_percent !== null && `7d usage ${Math.round(usage.seven_day_percent)}%`,
+    usageTitle(usage, now, failure),
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
