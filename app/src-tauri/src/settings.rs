@@ -293,7 +293,7 @@ mod tests {
             r"C:\src\beacon\target\fast\beacon-app.exe"
         )));
         assert!(is_installed(Path::new(
-            r"C:\Users\amr\AppData\Local\Beacon\beacon-app.exe"
+            r"C:\Users\x\AppData\Local\Beacon\beacon-app.exe"
         )));
     }
 

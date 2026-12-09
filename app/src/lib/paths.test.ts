@@ -4,10 +4,10 @@ import { displayPath, relativeInside, shortenPath } from './paths.ts';
 
 test('long paths are shortened from the left at a separator', () => {
   assert.equal(shortenPath('C:\\work', 20), 'C:\\work');
-  assert.equal(shortenPath('C:\\STUFF\\Project-Graphite\\beacon\\spikes\\out\\m3', 24), '…\\beacon\\spikes\\out\\m3');
+  assert.equal(shortenPath('C:\\code\\Project-Graphite\\beacon\\spikes\\out\\m3', 24), '…\\beacon\\spikes\\out\\m3');
   assert.equal(shortenPath('/home/someone/projects/beacon', 16), '…/beacon');
   assert.equal(shortenPath('C:\\a-very-long-single-folder-name', 12), '…folder-name');
-  assert.ok(shortenPath('C:\\STUFF\\Project-Graphite\\beacon\\spikes', 24).length <= 24);
+  assert.ok(shortenPath('C:\\code\\Project-Graphite\\beacon\\spikes', 24).length <= 24);
 });
 
 test('paths inside the working directory are shown relative to it', () => {

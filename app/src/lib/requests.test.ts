@@ -58,7 +58,7 @@ test('the meta line names the folder, mode, subagent, age and a close expiry', (
 
 test('a long folder is shortened so the meta line fits', () => {
   const [folder] = requestMeta(
-    request({ cwd: 'C:\\STUFF\\Project-Graphite\\beacon\\spikes\\out\\m3\\run-1', permission_mode: 'bypassPermissions', agent_id: 'a', agent_type: 'general-purpose' }),
+    request({ cwd: 'C:\\code\\Project-Graphite\\beacon\\spikes\\out\\m3\\run-1', permission_mode: 'bypassPermissions', agent_id: 'a', agent_type: 'general-purpose' }),
     NOW,
   );
   assert.ok(folder.startsWith('…'), folder);
