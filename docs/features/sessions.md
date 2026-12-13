@@ -18,7 +18,7 @@ A session is one run of a connected app that Beacon tracks from its hook events,
 | `stalled` | A working session showed no transcript growth and no event for the **Stalled after** time. |
 | `ended` | The session closed. |
 
-The four `needs_*` states need an answer. `needs_*`, `error`, `stalled` and `done` raise attention (an alert) unless the session is snoozed, hidden or acknowledged. An [unattended session](#unattended-sessions) raises attention only in the `needs_*` states.
+The four `needs_*` states need an answer. `needs_*`, `error`, `stalled` and `done` raise attention (an alert) unless the session is snoozed, hidden, acknowledged or [in view](#sessions-in-view). An [unattended session](#unattended-sessions) raises attention only in the `needs_*` states.
 
 ## Panel groups
 
@@ -26,7 +26,7 @@ Sessions are grouped by state. Empty groups are not shown.
 
 | Group | Contents |
 | :--- | :--- |
-| Needs you | Sessions that raise an alert. |
+| Needs you | Sessions that raise an alert, and sessions whose alert is held because they are [in view](#sessions-in-view). |
 | Snoozed | Sessions that would raise an alert but are snoozed, individually or globally. |
 | Working | `working` and `starting` sessions. |
 | Idle | All other open sessions. |
@@ -41,6 +41,20 @@ Group headers offer bulk actions: acknowledge all, or hide all finished sessions
 A session is unattended when it runs headless (`claude -p`, which sets `CLAUDE_CODE_SESSION_ATTENDED=0`), or when the process that starts it sets `BEACON_UNATTENDED=1`, as a script or another agent does for a delegated job. `BEACON_UNATTENDED` works for every connected app.
 
 An unattended session is listed under **Background** instead of the state groups. It stays off the overlay, the tray and the header counts, and raises no attention when it is `done`, `error` or `stalled`. It moves to **Needs you** only while it waits on a request, which happens only when **Answer headless runs** is on; otherwise its permission requests pass straight through.
+
+## Sessions in view
+
+A session is in view when its window is the foreground window, the screen is unlocked and the keyboard or mouse was used in the last 2 minutes. Beacon checks this when a session starts to need the user and every 2 seconds while one does.
+
+| Window | Sessions in view |
+| :--- | :--- |
+| An editor or terminal whose title starts with a session's title (VS Code shows the active chat tab, cut to 24 characters and `…`) | That session, or every session in the window whose title starts with the shown text. |
+| Any other window that holds sessions | Every session in that window. |
+| The Beacon panel | The sessions that were in view before the panel took focus. |
+
+A session in view raises no alert: the overlay does not appear or pulse for it, and no sound, toast, peek or away alert is raised. The panel still lists it under **Needs you**, and the snapshot marks it `in_view`, which lets a connected app such as Duet hold its own notification. When the session leaves view while it still needs the user, its alerts are raised as usual.
+
+A session that finishes in view is acknowledged at once when it is the only session in view. Otherwise it stays finished, and alerts when it leaves view. A snoozed session is not marked `in_view`.
 
 ## Session details
 
@@ -60,7 +74,7 @@ A snooze silences alerts for one session or for all sessions for a number of min
 
 ## Acknowledging and hiding
 
-- **Acknowledge** clears the attention of a finished session. A finished session is acknowledged automatically after **Clear finished after** (10 minutes by default).
+- **Acknowledge** clears the attention of a finished session. A finished session is acknowledged automatically after **Clear finished after** (10 minutes by default), or when it finishes as the only session [in view](#sessions-in-view).
 - **Hide** (`X`) moves a session to **Hidden**. A session with a pending request cannot be hidden with `X`.
 
 ## How sessions end
