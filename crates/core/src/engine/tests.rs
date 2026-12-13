@@ -3534,3 +3534,184 @@ fn a_restart_does_not_count_the_downtime_as_working_time() {
     assert_eq!(restored.tally.since_ms, 0);
     assert_eq!(restored.tally.working_ms, 5);
 }
+
+struct FakeLookout {
+    view: std::sync::Arc<std::sync::Mutex<io::Result<Option<View>>>>,
+    looks: std::sync::Arc<AtomicUsize>,
+}
+
+impl Lookout for FakeLookout {
+    fn moved(&self) -> bool {
+        true
+    }
+
+    fn look(&mut self, _: &[Session]) -> io::Result<Option<View>> {
+        self.looks.fetch_add(1, Ordering::Relaxed);
+        match &*self.view.lock().unwrap() {
+            Ok(view) => Ok(view.clone()),
+            Err(error) => Err(io::Error::other(error.to_string())),
+        }
+    }
+}
+
+struct Watched {
+    fixture: Fixture,
+    view: std::sync::Arc<std::sync::Mutex<io::Result<Option<View>>>>,
+    looks: std::sync::Arc<AtomicUsize>,
+}
+
+impl Watched {
+    fn show(&self, sessions: &[&str], exact: bool) {
+        *self.view.lock().unwrap() = Ok(Some(View {
+            sessions: sessions.iter().map(|id| id.to_string()).collect(),
+            exact,
+        }));
+    }
+
+    fn show_nothing_new(&self) {
+        *self.view.lock().unwrap() = Ok(None);
+    }
+}
+
+fn watched() -> Watched {
+    let mut fixture = fixture();
+    let view = std::sync::Arc::new(std::sync::Mutex::new(Ok(Some(View::default()))));
+    let looks = std::sync::Arc::new(AtomicUsize::new(0));
+    fixture.engine.set_lookout(Box::new(FakeLookout {
+        view: view.clone(),
+        looks: looks.clone(),
+    }));
+    Watched {
+        fixture,
+        view,
+        looks,
+    }
+}
+
+#[test]
+fn a_session_in_view_holds_its_alert_until_the_view_moves_on() {
+    let mut watched = watched();
+    watched.show(&[SESSION], false);
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    assert!(matches!(
+        watched.fixture.send(PERMISSION_REQUEST),
+        HookOutcome::Wait(..)
+    ));
+    let held = watched.fixture.session();
+    assert_eq!(held.state, SessionState::NeedsPermission);
+    assert!(held.attention && held.in_view && !held.alerting);
+    assert!(
+        watched
+            .fixture
+            .engine
+            .needs_user()
+            .iter()
+            .all(|need| need.starts_with("decision"))
+    );
+    assert!(watched.fixture.engine.snapshot().sessions[0].in_view);
+
+    watched.show_nothing_new();
+    watched.fixture.engine.check_view();
+    assert!(watched.fixture.session().in_view);
+    watched
+        .fixture
+        .engine
+        .snooze(Some(SESSION), Some(now_ms() + 60_000))
+        .unwrap();
+    let snoozed = watched.fixture.session();
+    assert!(!snoozed.in_view && !snoozed.alerting);
+    watched.fixture.engine.snooze(Some(SESSION), None).unwrap();
+    assert!(watched.fixture.session().in_view);
+
+    watched.show(&[], false);
+    watched.fixture.engine.check_view();
+    let released = watched.fixture.session();
+    assert!(released.alerting && !released.in_view);
+
+    watched.show(&[SESSION], true);
+    watched.fixture.engine.check_view();
+    let back = watched.fixture.session();
+    assert_eq!(back.state, SessionState::NeedsPermission);
+    assert!(back.in_view && !back.alerting);
+}
+
+#[test]
+fn a_session_that_finishes_in_view_is_acknowledged_only_when_the_view_is_exact() {
+    let mut watched = watched();
+    watched.show(&[SESSION], true);
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    watched.fixture.send(STOP);
+    let seen = watched.fixture.session();
+    assert_eq!(seen.state, SessionState::Idle);
+    assert!(!seen.attention && !seen.alerting && !seen.in_view);
+
+    watched.show(&[SESSION], false);
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    watched.fixture.send(STOP);
+    let held = watched.fixture.session();
+    assert_eq!(held.state, SessionState::Done);
+    assert!(held.in_view && !held.alerting);
+
+    watched.show(&[], false);
+    watched.fixture.engine.check_view();
+    let released = watched.fixture.session();
+    assert_eq!(released.state, SessionState::Done);
+    assert!(released.alerting);
+
+    watched.show(&[SESSION], true);
+    watched.fixture.engine.check_view();
+    assert_eq!(watched.fixture.state(), SessionState::Idle);
+}
+
+#[test]
+fn a_look_happens_once_for_each_time_a_session_starts_waiting() {
+    let mut watched = watched();
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    watched.fixture.send(PRE_TOOL_USE);
+    assert_eq!(watched.looks.load(Ordering::Relaxed), 0);
+    assert!(!watched.fixture.engine.view_wanted());
+    watched.fixture.send(STOP);
+    assert_eq!(watched.looks.load(Ordering::Relaxed), 1);
+    assert!(watched.fixture.session().alerting);
+    assert!(watched.fixture.engine.view_wanted());
+    watched
+        .fixture
+        .engine
+        .snooze(Some(SESSION), Some(now_ms() + 60_000))
+        .unwrap();
+    watched.fixture.send(POST_MODEL_SWITCH);
+    assert_eq!(watched.looks.load(Ordering::Relaxed), 1);
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    watched.fixture.send(STOP);
+    assert_eq!(watched.looks.load(Ordering::Relaxed), 2);
+}
+
+#[test]
+fn a_view_is_forgotten_once_no_session_waits() {
+    let mut watched = watched();
+    watched.show(&[SESSION], false);
+    watched.fixture.send(STOP);
+    assert!(watched.fixture.session().in_view);
+    watched.fixture.send(USER_PROMPT_SUBMIT);
+    watched.show_nothing_new();
+    watched.fixture.send(STOP);
+    let session = watched.fixture.session();
+    assert!(session.alerting && !session.in_view);
+}
+
+#[test]
+fn a_failed_look_alerts() {
+    let mut watched = watched();
+    *watched.view.lock().unwrap() = Err(io::Error::other("no process list"));
+    watched.fixture.send(STOP);
+    let session = watched.fixture.session();
+    assert!(session.alerting && !session.in_view);
+}
+
+#[test]
+fn a_persisted_view_is_forgotten_on_load() {
+    let mut held = Session::new("held", 0);
+    held.in_view = true;
+    let bytes = serde_json::to_vec(&json!({"sessions": [held]})).unwrap();
+    assert!(!Engine::load_sessions(&bytes).unwrap()[0].in_view);
+}

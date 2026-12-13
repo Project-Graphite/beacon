@@ -111,8 +111,10 @@ const STATE_PHRASES: Record<SessionState, { text: string; tone: Tone }> = {
   ended: { text: 'ended', tone: 'muted' },
 };
 
+export const needsYou = (session: Session) => session.alerting || session.in_view === true;
+
 const groupIndex = (session: Session) => {
-  if (session.alerting) return 0;
+  if (needsYou(session)) return 0;
   if (session.attention) return 1;
   if (session.state === 'working' || session.state === 'starting') return 2;
   return 3;
@@ -149,7 +151,7 @@ export function groupSessions(
 }
 
 export const inBackground = (session: Session) =>
-  session.attended === false && !session.alerting && session.state !== 'ended';
+  session.attended === false && !needsYou(session) && session.state !== 'ended';
 
 export function backgroundSessions(sessions: Session[]): Session[] {
   return newestFirst(sessions.filter((session) => inBackground(session) && !session.dismissed));
@@ -189,7 +191,7 @@ export function stepTab(tabs: Session[], currentId: string, step: 1 | -1): strin
 }
 
 export function summaryParts(sessions: Session[], queue: QueuePlace | null = null): SummaryPart[] {
-  const alerting = sessions.filter((session) => session.alerting).length;
+  const alerting = sessions.filter(needsYou).length;
   const working = sessions.filter((session) => session.state === 'working').length;
   return [
     { kind: 'alerting' as const, count: alerting, text: alerting === 1 ? 'needs you' : 'need you' },

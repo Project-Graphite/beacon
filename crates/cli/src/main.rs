@@ -11,6 +11,7 @@ use beacon_cli::accounts;
 use beacon_cli::doctor;
 use beacon_cli::installer;
 use beacon_cli::integrations::Integration;
+use beacon_core::focus::Desktop;
 use beacon_core::prompts::PromptPath;
 use beacon_core::{
     AccountSources, ClaudeAgentsLister, ClaudeUsageProber, Config, ControlClient, Core,
@@ -320,6 +321,7 @@ fn daemon() -> Result<ExitCode, String> {
             home: home.clone(),
             lister: Box::new(ClaudeAgentsLister),
             config,
+            lookout: Some(Box::new(Desktop::default())),
         },
         AccountSources {
             claude_json: claude_json_path(),

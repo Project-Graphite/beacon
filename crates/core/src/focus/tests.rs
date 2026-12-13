@@ -524,3 +524,67 @@ fn an_app_started_by_a_hook_whose_helper_has_exited_is_not_inside_the_session() 
     assert!(descends_from(60, &[10], &with_helper, created));
     assert!(!descends_from(60, &[10], &without_helper, created));
 }
+
+#[test]
+fn the_chat_named_in_the_window_title_is_the_one_in_view() {
+    let processes = vscode("Code.exe", &[20, 21, 22]);
+    let titled = |id: &str, pid: u32, title: &str| {
+        let mut session = session(id, pid, r"C:\work\beacon", "claude-vscode");
+        session.ai_title = Some(title.to_string());
+        session
+    };
+    let sessions = vec![
+        titled("long", 20, "Duet and beacon notifications"),
+        titled("short", 21, "Setup health check"),
+        titled("fork", 22, "Duet and beacon notifications (fork)"),
+    ];
+    let in_view = |title: &str| {
+        sessions_in_view(&sessions, &processes, &[editor_window(100, 10, title)], 100)
+    };
+    assert_eq!(
+        in_view("Setup health check - beacon - Visual Studio Code"),
+        View {
+            sessions: vec!["short".to_string()],
+            exact: true
+        }
+    );
+    assert_eq!(
+        in_view("Duet and beacon notifica… - beacon - Visual Studio Code"),
+        View {
+            sessions: vec!["long".to_string(), "fork".to_string()],
+            exact: false
+        }
+    );
+    assert_eq!(
+        in_view("main.rs - beacon - Visual Studio Code"),
+        View {
+            sessions: vec!["long".to_string(), "short".to_string(), "fork".to_string()],
+            exact: false
+        }
+    );
+    assert_eq!(
+        in_view("Setup health checklist - beacon - Visual Studio Code").sessions,
+        ["long", "short", "fork"]
+    );
+}
+
+#[test]
+fn a_window_with_one_session_is_an_exact_view_and_another_window_is_none() {
+    let processes = vscode("Code.exe", &[20]);
+    let windows = [
+        editor_window(100, 10, "main.rs - beacon - Visual Studio Code"),
+        window(700, 77, "Notes", "Notepad"),
+    ];
+    let sessions = vec![session("only", 20, r"C:\work\beacon", "claude-vscode")];
+    assert_eq!(
+        sessions_in_view(&sessions, &processes, &windows, 100),
+        View {
+            sessions: vec!["only".to_string()],
+            exact: true
+        }
+    );
+    assert_eq!(
+        sessions_in_view(&sessions, &processes, &windows, 700),
+        View::default()
+    );
+}

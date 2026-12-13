@@ -1,10 +1,11 @@
 use crate::platform;
-use crate::session::Session;
+use crate::session::{Session, display_title};
 use crate::state::SessionState;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashSet};
 use std::io;
 use std::path::Path;
+use std::time::Duration;
 
 const EDITORS: [(&str, &str, &str); 5] = [
     ("Code.exe", "vscode", "VS Code"),
@@ -24,6 +25,8 @@ const CONSOLE_HOST_IMAGE: &str = "conhost.exe";
 const CONSOLE_CLASS: &str = "ConsoleWindowClass";
 const SHELL_IMAGE: &str = "explorer.exe";
 const LINK_PATH: &str = "anthropic.claude-code/open";
+const VIEW_IDLE: Duration = Duration::from_secs(120);
+const APP_IMAGE: &str = "beacon-app.exe";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -158,6 +161,96 @@ pub fn sessions_in_foreground<'a>(
         .collect()
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct View {
+    pub sessions: Vec<String>,
+    pub exact: bool,
+}
+
+pub trait Lookout: Send {
+    fn moved(&self) -> bool;
+    fn look(&mut self, sessions: &[Session]) -> io::Result<Option<View>>;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Sight {
+    Away,
+    Window(isize, String),
+}
+
+#[derive(Default)]
+pub struct Desktop {
+    seen: Option<Sight>,
+}
+
+fn sight() -> Option<Sight> {
+    if platform::screen_locked() || platform::idle_for() >= VIEW_IDLE {
+        return Some(Sight::Away);
+    }
+    let foreground = platform::foreground_window();
+    let beacon = platform::process_image_path(platform::window_process(foreground))
+        .is_ok_and(|path| path.to_lowercase().ends_with(APP_IMAGE));
+    (!beacon).then(|| Sight::Window(foreground, platform::window_title(foreground)))
+}
+
+impl Lookout for Desktop {
+    fn moved(&self) -> bool {
+        sight().is_some_and(|sight| self.seen.as_ref() != Some(&sight))
+    }
+
+    fn look(&mut self, sessions: &[Session]) -> io::Result<Option<View>> {
+        let Some(sight) = sight() else {
+            return Ok(None);
+        };
+        let view = match &sight {
+            Sight::Away => View::default(),
+            Sight::Window(foreground, _) => sessions_in_view(
+                sessions,
+                &processes_for(sessions)?,
+                &platform::top_level_windows(),
+                *foreground,
+            ),
+        };
+        self.seen = Some(sight);
+        Ok(Some(view))
+    }
+}
+
+fn names_tab(title: &str, name: &str) -> bool {
+    match title.split_once('…') {
+        Some((shown, _)) => !shown.trim().is_empty() && name.starts_with(shown.trim_end()),
+        None => title
+            .strip_prefix(name)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with(" - ")),
+    }
+}
+
+pub fn sessions_in_view(
+    sessions: &[Session],
+    processes: &[Process],
+    windows: &[Window],
+    foreground: isize,
+) -> View {
+    let in_front = sessions_in_foreground(sessions, processes, windows, foreground);
+    let title = windows
+        .iter()
+        .find(|window| window.hwnd == foreground)
+        .map_or("", |window| window.title.as_str());
+    let named: Vec<&str> = sessions
+        .iter()
+        .filter(|session| {
+            in_front.contains(&session.session_id.as_str())
+                && names_tab(title, &display_title(session))
+        })
+        .map(|session| session.session_id.as_str())
+        .collect();
+    let seen = if named.is_empty() { in_front } else { named };
+    View {
+        exact: seen.len() == 1,
+        sessions: seen.into_iter().map(str::to_string).collect(),
+    }
+}
+
 pub fn session_link(session: &Session, target: &Target, prompt: Option<&str>) -> Option<String> {
     let TargetKind::Editor { scheme } = target.kind else {
         return None;
@@ -221,18 +314,6 @@ pub fn locate(session: &Session) -> io::Result<Option<Target>> {
         &processes_for(std::slice::from_ref(session))?,
         &platform::top_level_windows(),
     ))
-}
-
-pub fn foreground_sessions(sessions: &[Session]) -> io::Result<Vec<String>> {
-    Ok(sessions_in_foreground(
-        sessions,
-        &processes_for(sessions)?,
-        &platform::top_level_windows(),
-        platform::foreground_window(),
-    )
-    .into_iter()
-    .map(str::to_string)
-    .collect())
 }
 
 pub fn jump(session: &Session) -> io::Result<JumpOutcome> {

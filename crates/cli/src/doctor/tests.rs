@@ -19,6 +19,7 @@ fn installed_with_core(root: &TempDir) -> (Paths, CoreHandle) {
         home: paths.home.clone(),
         lister: Box::new(NoSessions),
         config: Config::default(),
+        lookout: None,
     })
     .unwrap();
     (paths, core)

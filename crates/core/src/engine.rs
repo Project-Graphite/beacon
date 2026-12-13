@@ -6,7 +6,7 @@ use crate::control::{
     Snapshot, TimelineEntry,
 };
 use crate::events::{self, Common, Event, Meta, ToolUse};
-use crate::focus::Host;
+use crate::focus::{Host, Lookout, View};
 use crate::history::{History, archive};
 use crate::lister::ListedSession;
 use crate::log::{Logger, now_ms};
@@ -144,6 +144,13 @@ pub struct Engine {
     history: History,
     notices: VecDeque<Notice>,
     next_notice_id: u64,
+    lookout: Option<Box<dyn Lookout>>,
+    view: View,
+    looked: BTreeSet<String>,
+}
+
+fn awaits_user(session: &Session) -> bool {
+    session.attention && !session.dismissed
 }
 
 impl Engine {
@@ -185,6 +192,9 @@ impl Engine {
             history: History::in_memory(),
             notices: VecDeque::new(),
             next_notice_id: 1,
+            lookout: None,
+            view: View::default(),
+            looked: BTreeSet::new(),
         };
         engine.prune_ended(now_ms());
         engine.settle_snoozes(now_ms());
@@ -218,6 +228,7 @@ impl Engine {
                 listed_name: session.listed_name.as_deref().map(title_line),
                 last_message_preview: session.last_message_preview.as_deref().map(redact),
                 last_error: session.last_error.as_deref().map(redact),
+                in_view: false,
                 account: session.account.or_else(|| {
                     session
                         .transcript_path
@@ -243,6 +254,81 @@ impl Engine {
             sessions: self.sessions.values().cloned().collect(),
             snoozed_until_ms: self.snoozed_until_ms,
         })?)
+    }
+
+    pub fn set_lookout(&mut self, lookout: Box<dyn Lookout>) {
+        self.lookout = Some(lookout);
+    }
+
+    pub fn view_wanted(&self) -> bool {
+        self.lookout.is_some() && self.sessions.values().any(awaits_user)
+    }
+
+    pub fn check_view(&mut self) {
+        if !self.view_wanted() || !self.lookout.as_ref().is_some_and(|lookout| lookout.moved()) {
+            return;
+        }
+        let before = self.view.clone();
+        self.look();
+        if self.view != before {
+            self.changed();
+        }
+    }
+
+    fn look(&mut self) {
+        let Some(lookout) = &mut self.lookout else {
+            return;
+        };
+        let live: Vec<Session> = self
+            .sessions
+            .values()
+            .filter(|session| session.state != SessionState::Ended)
+            .cloned()
+            .collect();
+        match lookout.look(&live) {
+            Ok(Some(view)) => self.view = view,
+            Ok(None) => {}
+            Err(error) => {
+                self.log.warn(format_args!(
+                    "cannot tell which sessions are in view, alerting for all of them: {error}"
+                ));
+                self.view = View::default();
+            }
+        }
+    }
+
+    fn settle_views(&mut self, now: u64) {
+        let sessions = &self.sessions;
+        self.looked
+            .retain(|session_id| sessions.get(session_id).is_some_and(awaits_user));
+        if self.looked.is_empty() {
+            self.view = View::default();
+        }
+        if self
+            .sessions
+            .values()
+            .any(|session| awaits_user(session) && !self.looked.contains(&session.session_id))
+        {
+            self.look();
+            self.looked.extend(
+                self.sessions
+                    .values()
+                    .filter(|session| awaits_user(session))
+                    .map(|session| session.session_id.clone()),
+            );
+        }
+        for session in self.sessions.values_mut() {
+            session.in_view =
+                awaits_user(session) && self.view.sessions.contains(&session.session_id);
+            if session.in_view && self.view.exact && session.state == SessionState::Done {
+                self.log.info(format_args!(
+                    "session {} acknowledged while in view",
+                    session.session_id
+                ));
+                session.apply(Input::Acknowledged, now);
+                session.in_view = false;
+            }
+        }
     }
 
     pub fn set_history(&mut self, history: History) {
@@ -561,10 +647,12 @@ impl Engine {
         let globally_snoozed = self.snoozed_until_ms.is_some();
         for session in self.sessions.values_mut() {
             session.snoozed_until_ms = active(session.snoozed_until_ms);
+            session.in_view &= session.snoozed_until_ms.is_none() && !globally_snoozed;
             session.alerting = session.attention
                 && session.snoozed_until_ms.is_none()
                 && !globally_snoozed
-                && !session.dismissed;
+                && !session.dismissed
+                && !session.in_view;
         }
     }
 
@@ -1756,6 +1844,7 @@ impl Engine {
     fn changed_at(&mut self, now: u64) {
         self.archive_ended();
         self.prune_ended(now);
+        self.settle_views(now);
         self.settle_snoozes(now);
         self.settle_sessions();
         self.changes.send_modify(|version| *version += 1);

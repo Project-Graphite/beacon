@@ -1,5 +1,4 @@
 use crate::feed::Feed;
-use crate::platform;
 use crate::shell::{self, Action};
 use crate::toasts::{Alert, verb};
 use beacon_core::{SessionState, Snapshot, now_ms};
@@ -448,7 +447,7 @@ impl AwayWatch {
 
     pub fn poll(&mut self, snapshot: Option<&Snapshot>, now: Instant) -> Poll {
         self.poll_with(snapshot, now, |settings| {
-            settings.is_away(platform::idle_for(), platform::screen_locked())
+            settings.is_away(beacon_core::idle_for(), beacon_core::screen_locked())
         })
     }
 
