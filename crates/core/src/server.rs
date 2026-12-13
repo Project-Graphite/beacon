@@ -3,7 +3,7 @@ use crate::accounts;
 use crate::config::Config;
 use crate::control::{Reply, Request};
 use crate::engine::{Engine, HookOutcome, ProcessExit};
-use crate::focus;
+use crate::focus::{self, Lookout};
 use crate::history::History;
 use crate::lister::SessionLister;
 use crate::log::{Logger, now_ms};
@@ -34,6 +34,7 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const PERSIST_DEBOUNCE: Duration = Duration::from_secs(2);
 const SUBSCRIBE_INTERVAL: Duration = Duration::from_millis(250);
 const STALL_CHECK_INTERVAL: Duration = Duration::from_secs(30);
+const VIEW_CHECK_INTERVAL: Duration = Duration::from_secs(2);
 const USAGE_READ_INTERVAL: Duration = Duration::from_secs(2);
 const CACHE_CHECK_INTERVAL: Duration = Duration::from_secs(60);
 const RECONCILE_SPACING: Duration = Duration::from_secs(15);
@@ -49,6 +50,7 @@ pub struct CoreOptions {
     pub home: PathBuf,
     pub lister: Box<dyn SessionLister>,
     pub config: Config,
+    pub lookout: Option<Box<dyn Lookout>>,
 }
 
 pub struct Core;
@@ -147,6 +149,9 @@ fn run(
     };
     let _ = ready.send(Ok(started.endpoint));
     let shared = started.shared;
+    if let Some(lookout) = options.lookout {
+        shared.engine.borrow_mut().set_lookout(lookout);
+    }
     let local = tokio::task::LocalSet::new();
     let result = local.block_on(&runtime, async {
         let mut tasks = JoinSet::new();
@@ -162,6 +167,7 @@ fn run(
         ));
         tasks.spawn_local(check_stalls(shared.clone()));
         tasks.spawn_local(expire_snoozes(shared.clone()));
+        tasks.spawn_local(watch_view(shared.clone()));
         tasks.spawn_local(read_usage(shared.clone()));
         tasks.spawn_local(read_plans(shared.clone()));
         tasks.spawn_local(find_transcripts(
@@ -740,6 +746,18 @@ async fn expire_snoozes(shared: Rc<Shared>) -> io::Result<()> {
             () = sleep(until_expiry), if expiry.is_some() => {
                 shared.engine.borrow_mut().expire_snoozes(now_ms());
             }
+        }
+    }
+}
+
+async fn watch_view(shared: Rc<Shared>) -> io::Result<()> {
+    let mut changes = shared.engine.borrow().watch_changes();
+    loop {
+        if shared.engine.borrow().view_wanted() {
+            sleep(VIEW_CHECK_INTERVAL).await;
+            shared.engine.borrow_mut().check_view();
+        } else if changes.changed().await.is_err() {
+            return Ok(());
         }
     }
 }

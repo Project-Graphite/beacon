@@ -59,6 +59,7 @@ fn start_core(home: &TempHome) -> CoreHandle {
         home: home.0.clone(),
         lister: Box::new(NoSessions),
         config: Config::default(),
+        lookout: None,
     })
     .unwrap()
 }

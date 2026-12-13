@@ -91,6 +91,8 @@ pub struct Session {
     pub snoozed_until_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "is_false")]
     pub alerting: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub in_view: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub editor: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -223,6 +225,7 @@ impl Session {
             limited: false,
             snoozed_until_ms: None,
             alerting: false,
+            in_view: false,
             editor: None,
             usage: None,
             mcp_request: None,

@@ -55,6 +55,7 @@ fn start(home: &TempHome, listed: io::Result<Vec<ListedSession>>) -> io::Result<
         home: home.0.clone(),
         lister: Box::new(FakeLister(listed)),
         config: Config::default(),
+        lookout: None,
     })
 }
 
@@ -293,6 +294,7 @@ fn a_panicking_task_is_logged_and_the_core_keeps_answering() {
         home: home.0.clone(),
         lister: Box::new(PanickingLister),
         config: Config::default(),
+        lookout: None,
     })
     .unwrap();
     assert!(snapshot(&home).sessions.is_empty());
@@ -446,6 +448,7 @@ fn start_with(
             home: home.0.clone(),
             lister: Box::new(FakeLister(Ok(listed))),
             config,
+            lookout: None,
         },
         account,
     )

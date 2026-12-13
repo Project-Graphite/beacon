@@ -4,12 +4,12 @@ Beacon notifies the user with Windows toast notifications, sounds and the recent
 
 ## When a notification is raised
 
-A notification is raised when a session enters one of these states while it is alerting (not snoozed, hidden or acknowledged): `needs_permission`, `needs_answer`, `needs_plan_approval`, `needs_mcp_input`, `error`, `stalled`, and, if **Also when finished** is on, `done`. An [unattended session](sessions.md#unattended-sessions) raises a notification only for the `needs_*` states.
+A notification is raised when a session enters one of these states while it is alerting (not snoozed, hidden, acknowledged or [in view](sessions.md#sessions-in-view)): `needs_permission`, `needs_answer`, `needs_plan_approval`, `needs_mcp_input`, `error`, `stalled`, and, if **Also when finished** is on, `done`. An [unattended session](sessions.md#unattended-sessions) raises a notification only for the `needs_*` states.
 
 | Behaviour | Detail |
 | :--- | :--- |
 | Batching | Alerts arriving within 2 seconds are combined. Several sessions give one toast, "N sessions need you" or "N sessions finished". |
-| Focused sessions | A session whose window is in focus is left out of the toast. |
+| Sessions in view | A [session in view](sessions.md#sessions-in-view) raises no toast, sound, peek or away alert. Its alerts are raised when it leaves view while it still needs the user. |
 | Body | The request or the latest activity, at most 120 characters. |
 | Snooze | A snoozed session raises no toast. |
 

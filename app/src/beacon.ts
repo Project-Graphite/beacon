@@ -78,6 +78,7 @@ export interface Session {
   limited: boolean;
   snoozed_until_ms: number | null;
   alerting: boolean;
+  in_view?: boolean;
   editor: string | null;
   usage: SessionUsage | null;
   mcp_request: McpRequest | null;

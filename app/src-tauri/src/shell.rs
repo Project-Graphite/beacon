@@ -5,7 +5,6 @@ use crate::feed::{self, Feed};
 use crate::geometry::{
     Corner, Edge, PressTarget, Rect, place_panel, place_panel_on_edge, press_target, primary,
 };
-use crate::jump;
 use crate::model::{
     LINGER, Peek, PeekBatch, PillModel, Pin, Presence, TabTone, Unseen, Unused, alerting_count,
     claude_active, claude_engaged, in_use, overlay_wanted, peek_for, pin_decision, tab_tone,
@@ -54,9 +53,7 @@ pub enum Action {
     Notice(Notice),
     AwayChanged,
     ClearAlerts,
-    ToastFocus(Vec<String>),
-    AcknowledgeFocus(Vec<String>),
-    PeekGains(Vec<String>, Vec<String>),
+
     SetStyle(Style),
     ShowOn(String),
     ToggleAvoided(String),
@@ -239,13 +236,6 @@ impl Shell {
             Action::Pill(PillEvent::HoverTick) => self.check_hover(),
             Action::Pill(PillEvent::FullscreenChanged) => self.yield_to_fullscreen(),
             Action::Pill(PillEvent::ForegroundChanged) => {
-                if jump::has_done(self.snapshot.as_ref()) {
-                    jump::resolve_focus(
-                        &self.app,
-                        self.snapshot.as_ref(),
-                        Action::AcknowledgeFocus,
-                    );
-                }
                 if self.mode() == Some(Mode::Sticky) {
                     self.close();
                 }
@@ -270,15 +260,8 @@ impl Shell {
                 }
                 self.place();
             }
-            Action::FlushToasts => {
-                jump::resolve_focus(&self.app, self.snapshot.as_ref(), Action::ToastFocus)
-            }
-            Action::ToastFocus(focused) => self.flush_toasts(&focused),
+            Action::FlushToasts => self.flush_toasts(),
             Action::Notice(notice) => self.show_notice(&notice),
-            Action::AcknowledgeFocus(focused) => {
-                jump::acknowledge_focused(&self.feed.home, self.snapshot.as_ref(), &focused)
-            }
-            Action::PeekGains(gained, focused) => self.peek_gains(&gained, &focused),
             Action::SetStyle(style) => {
                 if let Err(error) = positions::save_style(&self.feed.home, style) {
                     log_error!("cannot save the style: {error}");
@@ -494,19 +477,11 @@ impl Shell {
             && self.settings.attention_style == AttentionStyle::PulsePeek
     }
 
-    fn peek_gains(&mut self, gained: &[String], focused: &[String]) {
-        if !self.peeking(gained) {
-            return;
-        }
-        let unfocused: Vec<String> = gained
-            .iter()
-            .filter(|id| !focused.contains(id))
-            .cloned()
-            .collect();
-        let Some(snapshot) = self.snapshot.as_ref().filter(|_| !unfocused.is_empty()) else {
+    fn peek_gains(&mut self, gained: &[String]) {
+        let Some(snapshot) = self.snapshot.as_ref().filter(|_| self.peeking(gained)) else {
             return;
         };
-        let batch = self.peek_batch.add(&unfocused, Instant::now());
+        let batch = self.peek_batch.add(gained, Instant::now());
         let sessions: Vec<_> = snapshot
             .sessions
             .iter()
@@ -819,11 +794,7 @@ impl Shell {
         if self.mode().is_some() {
             self.unseen.clear();
         }
-        if self.peeking(&gained) {
-            jump::resolve_focus(&self.app, self.snapshot.as_ref(), |focused| {
-                Action::PeekGains(gained, focused)
-            });
-        }
+        self.peek_gains(&gained);
         self.show_tab();
         if self.mode().is_some()
             && let Err(error) = self.app.emit_to(PANEL, "beacon://snapshot", &self.snapshot)
@@ -832,14 +803,21 @@ impl Shell {
         }
     }
 
-    fn flush_toasts(&mut self, focused: &[String]) {
+    fn flush_toasts(&mut self) {
         let preferences = positions::ui_settings(&self.feed.home);
         if !preferences.toast_on_finished {
             self.toaster.drop_finished();
         }
+        let in_view: Vec<String> = self
+            .snapshot
+            .iter()
+            .flat_map(|snapshot| &snapshot.sessions)
+            .filter(|session| session.in_view)
+            .map(|session| session.session_id.clone())
+            .collect();
         let Some(toast) = self
             .toaster
-            .flush_unless_focused(focused)
+            .flush_unless_focused(&in_view)
             .filter(|_| preferences.toasts_enabled)
         else {
             return;

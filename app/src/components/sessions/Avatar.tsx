@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import type { Session } from '../../beacon';
 import { useOffscreenPause } from '../../hooks/useOffscreenPause.ts';
 import { avatarFace, avatarHue, blinkDelay, type AvatarFace } from '../../lib/avatar.ts';
+import { needsYou } from '../../lib/sessions.ts';
 import { StateMark } from './StateMark';
 
 const SIZES = { tab: 16, row: 28, header: 40 } as const;
@@ -93,7 +94,7 @@ export function Avatar({ session, size, ringed }: AvatarProps) {
       </svg>
       {size !== 'tab' && (
         <span className="absolute -right-[5px] -bottom-[5px] rounded-full bg-paper p-[1.5px]">
-          <StateMark state={session.state} snoozed={session.attention && !session.alerting} />
+          <StateMark state={session.state} snoozed={session.attention && !needsYou(session)} />
         </span>
       )}
     </span>

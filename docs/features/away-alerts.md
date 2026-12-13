@@ -6,7 +6,7 @@ Away alerts send a push notification to a phone, through ntfy or a webhook, when
 
 The user counts as away when the PC has been idle for **Away after** (1, 2, 5, 10, 15 or 30 minutes; default 5) or the screen is locked.
 
-An alert is queued when a session enters a `needs_*` state or `stalled`. It is sent only while the user is away, only while the session is still alerting in the same state, and after these delays:
+An alert is queued when a session enters a `needs_*` state or `stalled`. It is sent only while the user is away, only while the session is still alerting in the same state, and after these delays. A [session in view](sessions.md#sessions-in-view) queues no alert until it leaves view:
 
 | Timing | Value |
 | :--- | :--- |

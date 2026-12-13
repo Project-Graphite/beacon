@@ -13,6 +13,7 @@ import {
   inBackground,
   metaItems,
   needsInput,
+  needsYou,
   providerLabel,
   rowLine,
   sessionTabs,
@@ -101,6 +102,22 @@ test('sessions group as needs you, snoozed, working, idle, newest first, with en
   assert.deepEqual(ids(ended), ['gone-later', 'gone']);
   assert.deepEqual(groupSessions([session({ state: 'working' })]).groups.map((group) => group.label), ['Working']);
   assert.deepEqual(groupSessions([]), { groups: [], ended: [] });
+});
+
+test('a session held back because it is in view still needs you in the panel', () => {
+  const held = session({ session_id: 'held', state: 'needs_permission', attention: true, in_view: true });
+  const snoozed = session({ session_id: 'snoozed', state: 'needs_answer', attention: true });
+  assert.equal(needsYou(held), true);
+  assert.equal(needsYou(snoozed), false);
+  assert.deepEqual(
+    groupSessions([held, snoozed]).groups.map((group) => [group.label, ids(group.sessions)]),
+    [
+      ['Needs you', ['held']],
+      ['Snoozed', ['snoozed']],
+    ],
+  );
+  assert.equal(summary([held, snoozed]), '1 needs you');
+  assert.equal(inBackground(session({ ...held, attended: false })), false);
 });
 
 test('the summary counts sessions needing you and working, or says all quiet', () => {

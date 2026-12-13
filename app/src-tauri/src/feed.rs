@@ -1,3 +1,4 @@
+use beacon_core::focus::Desktop;
 use beacon_core::{
     AccountSources, ClaudeAgentsLister, ClaudeUsageProber, Config, ControlClient, Core, CoreHandle,
     CoreOptions, Notice, Reply, Request, Snapshot, claude_json_path, claude_projects_dir,
@@ -99,6 +100,7 @@ impl Feed {
                     home: self.home.clone(),
                     lister: Box::new(ClaudeAgentsLister),
                     config,
+                    lookout: Some(Box::new(Desktop::default())),
                 },
                 AccountSources {
                     claude_json: claude_json_path(),
