@@ -1,5 +1,8 @@
 Var BeaconKeepSetup
 Var BeaconUnhookResult
+Var BeaconSharedWithLattice
+
+!define LATTICE_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C2B1B0E-5B0C-4C38-9C0B-2F1D7B9E6A41}_is1"
 
 !macro BeaconDefaultInstallDir
   ${If} $INSTDIR == "$LOCALAPPDATA\Beacon"
@@ -38,11 +41,25 @@ FunctionEnd
   ${EndIf}
 !macroend
 
-!macro BeaconUnhookProvider Provider
-  nsExec::Exec '"$INSTDIR\beacon.exe" uninstall --provider ${Provider} --yes'
-  Pop $0
-  ${If} $0 <> 0
-    StrCpy $BeaconUnhookResult $0
+!macro BeaconFindLattice
+  StrCpy $BeaconSharedWithLattice 0
+  ReadRegStr $0 HKCU "${LATTICE_UNINSTALL_KEY}" "InstallLocation"
+  ${If} $0 != ""
+  ${AndIf} ${FileExists} "$0lattice.exe"
+    StrCpy $BeaconSharedWithLattice 1
+  ${EndIf}
+!macroend
+
+!macro BeaconForgetAutostart
+  ClearErrors
+  FileOpen $0 "$LOCALAPPDATA\Beacon\autostart" r
+  ${IfNot} ${Errors}
+    FileRead $0 $1
+    FileClose $0
+    StrCpy $1 $1 "" -14
+    ${If} $1 == "beacon-app.exe"
+      Delete "$LOCALAPPDATA\Beacon\autostart"
+    ${EndIf}
   ${EndIf}
 !macroend
 
@@ -72,14 +89,13 @@ FunctionEnd
   ${OrIf} $EXEDIR == $INSTDIR
     StrCpy $BeaconKeepSetup 1
   ${EndIf}
+  !insertmacro BeaconFindLattice
   ${If} $BeaconKeepSetup = 0
+  ${AndIf} $BeaconSharedWithLattice = 0
     StrCpy $BeaconUnhookResult missing
     ${If} ${FileExists} "$INSTDIR\beacon.exe"
-      nsExec::Exec '"$INSTDIR\beacon.exe" uninstall --yes'
+      nsExec::Exec '"$INSTDIR\beacon.exe" uninstall --all --yes'
       Pop $BeaconUnhookResult
-      !insertmacro BeaconUnhookProvider codex
-      !insertmacro BeaconUnhookProvider antigravity
-      !insertmacro BeaconUnhookProvider copilot
     ${EndIf}
     ${If} $BeaconUnhookResult != 0
       MessageBox MB_OK|MB_ICONEXCLAMATION "Some Beacon hooks could not be removed. Beacon's data, hook helpers and settings backups will be kept. Reinstall Beacon and remove the hooks from Session integrations, or remove the Beacon entries from the affected app's hook settings." /SD IDOK
@@ -92,8 +108,11 @@ FunctionEnd
   ${If} $BeaconKeepSetup = 0
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Beacon"
     DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
-    Delete "$LOCALAPPDATA\Beacon\autostart"
-    ${If} $BeaconUnhookResult == 0
+    !insertmacro BeaconForgetAutostart
+    ${If} $BeaconSharedWithLattice = 1
+      MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Lattice uses the same agent hooks and the data in $LOCALAPPDATA\Beacon, so both stay. You can disconnect agents in Lattice's settings.$\n$\nAlso delete the Beacon panel's browser data in $LOCALAPPDATA\${BUNDLEID}?" /SD IDNO IDNO +2
+      RMDir /r "$LOCALAPPDATA\${BUNDLEID}"
+    ${ElseIf} $BeaconUnhookResult == 0
       MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Also delete Beacon's data (settings, state, logs and hook backups) in $LOCALAPPDATA\Beacon, and the panel's browser data in $LOCALAPPDATA\${BUNDLEID}?" /SD IDNO IDNO +3
       RMDir /r "$LOCALAPPDATA\Beacon"
       RMDir /r "$LOCALAPPDATA\${BUNDLEID}"

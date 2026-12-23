@@ -334,6 +334,28 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
     Ok(report)
 }
 
+pub fn uninstall_accounts(
+    default: &Paths,
+    apply: bool,
+) -> Result<Vec<Result<String, String>>, String> {
+    Ok(other_records(default)?
+        .into_iter()
+        .map(|record| record.settings_path)
+        .chain([default.settings.clone()])
+        .map(|settings| {
+            uninstall(
+                &Paths {
+                    settings,
+                    home: default.home.clone(),
+                    helper_source: default.helper_source.clone(),
+                    managed_dir: default.managed_dir.clone(),
+                },
+                apply,
+            )
+        })
+        .collect())
+}
+
 fn parsed(paths: &Paths, bytes: Option<&[u8]>) -> Result<(Map<String, Value>, TextFormat), String> {
     match bytes {
         Some(bytes) => settings::parse(bytes)

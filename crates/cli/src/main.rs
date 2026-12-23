@@ -10,7 +10,7 @@ use beacon_cli::Context;
 use beacon_cli::accounts;
 use beacon_cli::doctor;
 use beacon_cli::installer;
-use beacon_cli::integrations::Integration;
+use beacon_cli::integrations::{self, Integration};
 use beacon_core::focus::Desktop;
 use beacon_core::prompts::PromptPath;
 use beacon_core::{
@@ -139,6 +139,19 @@ fn run(command: Command) -> Result<ExitCode, String> {
                 installer::uninstall(&accounts::claude_paths(settings, account.as_deref())?, yes)?
             );
             Ok(ExitCode::SUCCESS)
+        }
+        Command::UninstallAll { yes } => {
+            let mut code = ExitCode::SUCCESS;
+            for outcome in integrations::uninstall_all(yes)? {
+                match outcome {
+                    Ok(report) => print!("{report}"),
+                    Err(message) => {
+                        eprintln!("beacon: {message}");
+                        code = ExitCode::FAILURE;
+                    }
+                }
+            }
+            Ok(code)
         }
         Command::Integration {
             provider,
