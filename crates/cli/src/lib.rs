@@ -19,6 +19,14 @@ impl<T, E: Display> Context<T> for Result<T, E> {
     }
 }
 
+pub fn version_numbers(version: &str) -> Option<Vec<u64>> {
+    version
+        .trim()
+        .split('.')
+        .map(|part| part.parse().ok())
+        .collect()
+}
+
 pub fn surface_label(entrypoint: Option<&str>) -> &str {
     match entrypoint {
         Some("cli") => "terminal",

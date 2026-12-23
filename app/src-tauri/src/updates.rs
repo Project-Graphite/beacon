@@ -1,21 +1,18 @@
 use crate::away::{CREATE_NO_WINDOW, curl_path};
+use beacon_cli::version_numbers;
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 
 const LATEST: &str = "https://github.com/Project-Graphite/beacon/releases/latest";
-
-fn numbers(version: &str) -> Option<Vec<u64>> {
-    version.split('.').map(|part| part.parse().ok()).collect()
-}
 
 fn newer_than(current: &str, address: &str) -> Result<Option<String>, String> {
     let latest = address
         .trim()
         .rsplit_once("/tag/v")
         .map(|(_, version)| version)
-        .filter(|version| numbers(version).is_some())
+        .filter(|version| version_numbers(version).is_some())
         .ok_or("GitHub did not say which version is the newest")?;
-    Ok((numbers(latest) > numbers(current)).then(|| latest.to_string()))
+    Ok((version_numbers(latest) > version_numbers(current)).then(|| latest.to_string()))
 }
 
 fn find() -> Result<Option<String>, String> {

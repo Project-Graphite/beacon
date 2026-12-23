@@ -1,6 +1,6 @@
 use crate::doctor::{Check, Level};
 use crate::settings::{self, Created, HELPER_FILE_NAME, TextFormat};
-use crate::{Context, diff};
+use crate::{Context, diff, version_numbers};
 use beacon_core::{home_dir, now_ms, utc_timestamp};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -15,6 +15,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 
 const MANAGED_DIR: &str = r"C:\Program Files\ClaudeCode";
 const MAX_BACKUPS_PER_KIND: usize = 10;
+const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub const REGISTRY_NOTICE: &str = "the registry-delivered managed policy is not checked; if it sets allowManagedHooksOnly, Beacon cannot work";
 
 pub struct Paths {
@@ -299,6 +300,7 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
     }
     if others.is_empty() {
         remove_retired_helpers(&paths.bin());
+        remove_if_present(&helper_version(&helper))?;
         match std::fs::remove_file(&helper) {
             Err(failure) if failure.kind() != io::ErrorKind::NotFound => {
                 retire_helper(&helper, failure)?
@@ -533,7 +535,20 @@ fn write_synced(path: &Path, bytes: &[u8]) -> Result<(), String> {
         .context(format_args!("cannot write {}", path.display()))
 }
 
+pub(crate) fn helper_version(helper: &Path) -> PathBuf {
+    helper.with_extension("version")
+}
+
+fn is_from_a_newer_beacon(helper: &Path) -> bool {
+    helper.is_file()
+        && std::fs::read_to_string(helper_version(helper))
+            .is_ok_and(|version| version_numbers(&version) > version_numbers(VERSION))
+}
+
 pub(crate) fn install_helper(source: &Path, helper: &Path) -> Result<(), String> {
+    if is_from_a_newer_beacon(helper) {
+        return Ok(());
+    }
     let directory = helper
         .parent()
         .ok_or("the helper needs a parent directory")?;
@@ -549,7 +564,7 @@ pub(crate) fn install_helper(source: &Path, helper: &Path) -> Result<(), String>
         std::fs::rename(&staged, helper)
             .context(format_args!("cannot replace {}", helper.display()))?;
     }
-    Ok(())
+    write_file(&helper_version(helper), VERSION.as_bytes())
 }
 
 fn retire_helper(helper: &Path, failure: io::Error) -> Result<(), String> {

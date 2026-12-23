@@ -1,7 +1,7 @@
 use crate::doctor::{Check, HooksState, HooksStatus, Level};
 use crate::installer::{
-    changes, install_helper, prune_backups, read_optional, refresh_accounts, remove_if_present,
-    uninstall_accounts, unused_backup, write_atomic,
+    changes, helper_version, install_helper, prune_backups, read_optional, refresh_accounts,
+    remove_if_present, uninstall_accounts, unused_backup, write_atomic,
 };
 use crate::settings::{self, HELPER_FILE_NAME, TextFormat};
 use crate::{Context, accounts};
@@ -447,6 +447,7 @@ impl Integration {
             )?;
         }
         if !install {
+            remove_if_present(&helper_version(&self.helper))?;
             remove_if_present(&self.helper)?;
         }
         report.push_str(if install {
@@ -506,6 +507,7 @@ mod tests {
             integration.change(false, true).unwrap();
             assert_eq!(integration.status().state, HooksState::NotInstalled);
             assert!(!integration.helper.exists());
+            assert!(!helper_version(&integration.helper).exists());
             let after: Value =
                 serde_json::from_slice(&integration.read().unwrap().unwrap()).unwrap();
             assert_eq!(after, existing);

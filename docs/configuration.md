@@ -23,6 +23,7 @@ Beacon's home folder is `%LOCALAPPDATA%\Beacon`, or the folder in `BEACON_HOME` 
 | `launching` | helper | Throttle marker: the helper starts the app at most once every 20 seconds. |
 | `bin\beacon-hook.exe` | CLI | Helper copy used by the Claude Code hooks. |
 | `bin\<provider>\beacon-hook.exe` | CLI | Helper copy used by the Codex, Antigravity or GitHub Copilot hooks. |
+| `beacon-hook.version` beside each helper | CLI | The Beacon version the helper came from. An older Beacon, or an app built with an older one such as Lattice, leaves a newer helper in place. |
 | `backups\` | CLI | Backups of hook settings files, up to 10 per kind. |
 | `logs\core.log`, `logs\app.log` | core, app | Logs. The core log rotates at 5 MiB. |
 
