@@ -6,6 +6,7 @@ use crate::installer::{
 };
 use crate::settings::{self, HELPER_FILE_NAME, TextFormat};
 use beacon_core::{Provider, home_dir};
+use beacon_protocol::USER_HOME_ENV;
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -42,7 +43,7 @@ pub struct Integration {
 impl Integration {
     pub fn resolve(provider: Provider) -> Result<Self, String> {
         let profile = || {
-            std::env::var_os("USERPROFILE")
+            std::env::var_os(USER_HOME_ENV)
                 .filter(|value| !value.is_empty())
                 .map(PathBuf::from)
                 .ok_or("cannot locate the user's profile")
@@ -102,16 +103,25 @@ impl Integration {
                 json!({"type": "command", "exec": helper, "args": [format!("copilot:{event}")], "timeoutSec": 5}),
             );
         }
-        if helper.contains(['%', '"', '\r', '\n']) {
+        if cfg!(windows) && helper.contains(['%', '"', '\r', '\n']) {
             return Err("the Beacon helper path contains a character Windows hook shells cannot quote safely".to_string());
         }
-        Ok(json!({
-            "type": "command",
-            "command": format!(
+        let command = if cfg!(windows) {
+            format!(
                 "powershell.exe -NoProfile -NonInteractive -Command \"& '{}' '{}:{event}'\"",
                 helper.replace('\'', "''"),
                 self.provider.key(),
-            ),
+            )
+        } else {
+            format!(
+                "'{}' '{}:{event}'",
+                helper.replace('\'', r"'\''"),
+                self.provider.key(),
+            )
+        };
+        Ok(json!({
+            "type": "command",
+            "command": command,
             "timeout": if self.provider == Provider::Codex && matches!(event, "SessionEnd" | "Interrupt") { 3 } else { 5 },
         }))
     }
@@ -132,11 +142,18 @@ impl Integration {
             .get("command")
             .and_then(Value::as_str)
             .is_some_and(|command| {
-                command.starts_with("powershell.exe -NoProfile -NonInteractive -Command \"& '")
-                    && command.ends_with(&format!(
-                        "\\{HELPER_FILE_NAME}' '{}:{event}'\"",
-                        self.provider.key()
-                    ))
+                let (start, end) = if cfg!(windows) {
+                    (
+                        "powershell.exe -NoProfile -NonInteractive -Command \"& '",
+                        format!("\\{HELPER_FILE_NAME}' '{}:{event}'\"", self.provider.key()),
+                    )
+                } else {
+                    (
+                        "'",
+                        format!("/{HELPER_FILE_NAME}' '{}:{event}'", self.provider.key()),
+                    )
+                };
+                command.starts_with(start) && command.ends_with(&end)
             })
     }
 

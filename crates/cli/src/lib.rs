@@ -9,6 +9,12 @@ mod test_support;
 
 use std::fmt::Display;
 
+pub const NO_BEACON_HOME: &str = if cfg!(windows) {
+    "cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA"
+} else {
+    "cannot locate the Beacon home: set BEACON_HOME or HOME"
+};
+
 pub trait Context<T> {
     fn context(self, what: impl Display) -> Result<T, String>;
 }

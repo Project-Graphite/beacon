@@ -1,5 +1,6 @@
 use super::*;
 use crate::installer::install;
+use crate::settings::HELPER_FILE_NAME;
 use crate::test_support::{TempDir, built_helper, test_paths};
 use beacon_core::{Config, Core, CoreHandle, CoreOptions, ListFuture, Session, SessionLister};
 use serde_json::json;
@@ -51,7 +52,11 @@ fn a_healthy_installation_passes_every_check() {
             format!("warn managed policy: {REGISTRY_NOTICE}"),
         ]
     );
-    assert!(lines[5].starts_with(r"ok   core: reachable on \\.\pipe\beacon-"));
+    assert!(lines[5].starts_with(if cfg!(windows) {
+        r"ok   core: reachable on \\.\pipe\beacon-"
+    } else {
+        "ok   core: reachable on /"
+    }));
     assert!(lines[6].starts_with("ok   round trip: "), "{}", lines[6]);
     assert!(lines[6].ends_with(&format!(" ms through {}", paths.helper().display())));
     assert!(claude_line(lines[7]));
@@ -119,7 +124,7 @@ fn without_a_core_or_settings_the_doctor_fails() {
 #[test]
 fn hooks_status_says_installed_not_installed_or_needs_repair() {
     let root = TempDir::new("doctor-status");
-    let helper_source = root.0.join("beacon-hook.exe");
+    let helper_source = root.0.join(HELPER_FILE_NAME);
     std::fs::write(&helper_source, b"stand-in helper").unwrap();
     let paths = test_paths(&root, helper_source);
     let registry_warning = vec![format!("managed policy: {REGISTRY_NOTICE}")];
@@ -173,7 +178,7 @@ fn hooks_status_says_installed_not_installed_or_needs_repair() {
 #[test]
 fn a_matcher_added_to_a_beacon_group_needs_repair_until_reinstalled() {
     let root = TempDir::new("doctor-matcher");
-    let helper_source = root.0.join("beacon-hook.exe");
+    let helper_source = root.0.join(HELPER_FILE_NAME);
     std::fs::write(&helper_source, b"stand-in helper").unwrap();
     let paths = test_paths(&root, helper_source);
     install(&paths, true).unwrap();

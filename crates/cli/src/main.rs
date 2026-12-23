@@ -162,8 +162,7 @@ fn run(command: Command) -> Result<ExitCode, String> {
 }
 
 fn beacon_home() -> Result<PathBuf, String> {
-    home_dir()
-        .ok_or_else(|| "cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA".to_string())
+    home_dir().ok_or_else(|| beacon_cli::NO_BEACON_HOME.to_string())
 }
 
 pub fn connect(home: &Path) -> Result<ControlClient, String> {

@@ -1,5 +1,6 @@
 use crate::lister::run_claude;
 use crate::log::{now_ms, utc_timestamp};
+use beacon_protocol::USER_HOME_ENV;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::future::Future;
@@ -88,7 +89,7 @@ pub async fn probe_usage(config_dir: &Path) -> io::Result<AccountUsage> {
 
 pub fn claude_json_path() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
-        .or_else(|| std::env::var_os("USERPROFILE"))
+        .or_else(|| std::env::var_os(USER_HOME_ENV))
         .map(|dir| PathBuf::from(dir).join(".claude.json"))
 }
 

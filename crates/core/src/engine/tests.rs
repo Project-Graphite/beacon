@@ -1,12 +1,15 @@
 use super::*;
 use crate::account::UsageSource;
 use crate::config::LogLevel;
-use crate::progress::{CurrentStep, StepStatus, Task};
+#[cfg(windows)]
+use crate::progress::CurrentStep;
+use crate::progress::{StepStatus, Task};
 use crate::prompts::{self, PromptStatus};
 use serde_json::json;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[cfg(windows)]
 const INSTRUCTIONS_LOADED: &[u8] =
     include_bytes!("../../../../fixtures/hook-payloads/InstructionsLoaded.json");
 const SESSION_START: &[u8] = include_bytes!("../../../../fixtures/hook-payloads/SessionStart.json");
@@ -782,6 +785,7 @@ fn doctor_replies_ok_and_leaves_the_registry_alone() {
     assert!(fixture.engine.snapshot().sessions.is_empty());
 }
 
+#[cfg(windows)]
 #[test]
 fn the_fixture_sequence_walks_the_state_machine() {
     let mut fixture = fixture();
@@ -821,6 +825,7 @@ fn the_fixture_sequence_walks_the_state_machine() {
     assert!(fixture.engine.acknowledge("missing", now_ms()).is_err());
 }
 
+#[cfg(windows)]
 #[test]
 fn session_fields_follow_their_events() {
     let mut fixture = fixture();
@@ -1039,8 +1044,13 @@ fn registry_persists_and_reloads() {
 }
 
 fn finished_pid() -> u32 {
-    let mut child = std::process::Command::new("cmd.exe")
-        .args(["/c", "exit"])
+    let (program, arguments): (&str, &[&str]) = if cfg!(windows) {
+        ("cmd.exe", &["/c", "exit"])
+    } else {
+        ("true", &[])
+    };
+    let mut child = std::process::Command::new(program)
+        .args(arguments)
         .spawn()
         .unwrap();
     child.wait().unwrap();
@@ -1060,6 +1070,7 @@ fn listed(session_id: &str, pid: Option<u32>, status: &str) -> ListedSession {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn reconciliation_adds_limited_sessions_and_feeds_statuses() {
     let mut fixture = fixture();
@@ -2351,6 +2362,7 @@ fn tasks_survive_a_restart_and_old_state_still_loads() {
     assert!(!legacy.dismissed);
 }
 
+#[cfg(windows)]
 #[test]
 fn a_tool_call_is_one_step_paired_by_its_tool_use_id() {
     let mut fixture = fixture();
