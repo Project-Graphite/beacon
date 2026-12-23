@@ -59,10 +59,11 @@ Requires Windows 11.
    a backup.
 
 Beacon installs into `%LOCALAPPDATA%\Beacon\app` and starts in the tray. To remove it, use
-**Settings > Apps > Installed apps > Beacon > Uninstall**; that also removes the hooks.
+**Settings > Apps > Installed apps > Beacon > Uninstall**; that also removes the hooks, unless Lattice is
+installed and still uses them.
 
 The release also has a portable `beacon-<version>-windows-x64.zip`: run `beacon.exe install --yes`, then
-`beacon-app.exe`; undo it with `beacon.exe uninstall --yes`. `beacon.exe doctor` checks the hooks and
+`beacon-app.exe`; undo it with `beacon.exe uninstall --all --yes`. `beacon.exe doctor` checks the hooks and
 the core, and `beacon.exe status` lists sessions from a terminal.
 
 ## Build from source

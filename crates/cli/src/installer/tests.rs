@@ -598,6 +598,42 @@ fn each_account_keeps_its_own_record_and_the_helper_stays_until_the_last_uninsta
 }
 
 #[test]
+fn uninstalling_the_accounts_restores_each_one_and_removes_the_helper_last() {
+    let case = case("realistic");
+    let other = other_account(&case);
+    install(&other, true).unwrap();
+    case.install();
+    for outcome in uninstall_accounts(&case.paths, false).unwrap() {
+        assert!(outcome.unwrap().contains("Nothing was changed."));
+    }
+    assert!(case.paths.helper().exists());
+    for outcome in uninstall_accounts(&case.paths, true).unwrap() {
+        outcome.unwrap();
+    }
+    assert_eq!(case.settings(), case.input);
+    assert!(!std::fs::read_to_string(&other.settings).is_ok_and(|text| text.contains("beacon")));
+    assert!(!case.paths.helper().exists());
+    assert!(!case.paths.record().exists());
+}
+
+#[test]
+fn an_account_that_cannot_be_disconnected_keeps_the_helper_and_stops_no_other() {
+    let case = case("realistic");
+    let other = other_account(&case);
+    install(&other, true).unwrap();
+    case.install();
+    std::fs::write(&other.settings, "not json").unwrap();
+    let outcomes = uninstall_accounts(&case.paths, true).unwrap();
+    assert_eq!(
+        outcomes.iter().filter(|outcome| outcome.is_err()).count(),
+        1
+    );
+    assert_eq!(case.settings(), case.input);
+    assert!(case.paths.helper().exists());
+    assert!(case.paths.record().exists());
+}
+
+#[test]
 fn a_record_written_as_a_single_object_is_still_read_and_migrated_to_a_list() {
     let case = case("realistic");
     case.install();

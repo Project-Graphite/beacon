@@ -1,5 +1,6 @@
 use crate::displays::DisplayChoice;
 use crate::geometry::{Rect, TabPlacement};
+use crate::settings::other_starter;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Deserializer, Serialize};
 use std::collections::BTreeMap;
@@ -328,7 +329,11 @@ pub fn hotkey(home: &Path) -> String {
 }
 
 pub fn ui_settings(home: &Path) -> UiSettings {
-    settings_of(read(home))
+    let mut settings = settings_of(read(home));
+    if settings.start_mode == StartMode::Claude && other_starter(home).is_some() {
+        settings.start_mode = StartMode::Manual;
+    }
+    settings
 }
 
 impl Default for UiSettings {

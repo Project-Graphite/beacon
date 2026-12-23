@@ -1,10 +1,10 @@
-use crate::Context;
 use crate::doctor::{HooksState, HooksStatus};
 use crate::installer::{
-    changes, install_helper, prune_backups, read_optional, remove_if_present, unused_backup,
-    write_atomic,
+    changes, install_helper, prune_backups, read_optional, remove_if_present, uninstall_accounts,
+    unused_backup, write_atomic,
 };
 use crate::settings::{self, HELPER_FILE_NAME, TextFormat};
+use crate::{Context, accounts};
 use beacon_core::{Provider, home_dir};
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
@@ -30,6 +30,15 @@ const COPILOT_EVENTS: &[&str] = &[
     "SessionEnd",
 ];
 static CHANGES: Mutex<()> = Mutex::new(());
+
+pub fn uninstall_all(apply: bool) -> Result<Vec<Result<String, String>>, String> {
+    let mut outcomes = uninstall_accounts(&accounts::claude_paths(None, None)?, apply)?;
+    outcomes.extend(
+        [Provider::Codex, Provider::Antigravity, Provider::Copilot]
+            .map(|provider| Integration::resolve(provider)?.change(false, apply)),
+    );
+    Ok(outcomes)
+}
 
 pub struct Integration {
     provider: Provider,

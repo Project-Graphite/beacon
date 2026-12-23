@@ -27,6 +27,7 @@ Usage:
   beacon usage [--refresh]
   beacon install [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
   beacon uninstall [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
+  beacon uninstall --all [--yes]
   beacon doctor [--settings <path> | --account <name>]
   beacon help
 
@@ -112,6 +113,9 @@ pub enum Command {
     Uninstall {
         settings: Option<PathBuf>,
         account: Option<String>,
+        yes: bool,
+    },
+    UninstallAll {
         yes: bool,
     },
     Integration {
@@ -253,6 +257,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         ("usage", _) => Ok(Command::Usage {
             refresh: Options::parse(rest, &["--refresh"], &[])?.has("--refresh"),
         }),
+        ("uninstall", options) if options.iter().any(|option| option == "--all") => {
+            Ok(Command::UninstallAll {
+                yes: Options::parse(options, &["--all", "--yes"], &[])?.has("--yes"),
+            })
+        }
         ("install" | "uninstall", _) => {
             let options =
                 Options::parse(rest, &["--yes"], &["--settings", "--provider", "--account"])?;
@@ -733,6 +742,23 @@ mod tests {
                 account: None
             })
         );
+    }
+
+    #[test]
+    fn uninstall_all_takes_no_single_target() {
+        assert_eq!(
+            parsed(&["uninstall", "--all"]),
+            Ok(Command::UninstallAll { yes: false })
+        );
+        assert_eq!(
+            parsed(&["uninstall", "--yes", "--all"]),
+            Ok(Command::UninstallAll { yes: true })
+        );
+        for target in ["--account", "--provider", "--settings"] {
+            assert!(parsed(&["uninstall", "--all", target, "codex"]).is_err());
+        }
+        assert!(parsed(&["install", "--all"]).is_err());
+        assert!(USAGE.contains("beacon uninstall --all [--yes]"));
     }
 
     #[test]

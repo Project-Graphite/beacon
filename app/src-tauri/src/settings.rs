@@ -197,16 +197,27 @@ fn change_provider_hooks(
     }
 }
 
+pub fn other_starter(home: &Path) -> Option<String> {
+    let program = std::fs::read_to_string(home.join(AUTOSTART_FILE)).ok()?;
+    let program = Path::new(program.trim());
+    let name = program.file_name()?;
+    let this = std::env::current_exe().ok()?;
+    (!name.eq_ignore_ascii_case(this.file_name()?) && program.is_file())
+        .then(|| name.to_string_lossy().into_owned())
+}
+
 pub fn apply_start_mode(home: &Path, mode: StartMode, run_key: &str) -> io::Result<()> {
     let executable = std::env::current_exe()?;
     let marker = home.join(AUTOSTART_FILE);
-    if mode == StartMode::Claude {
-        std::fs::create_dir_all(home)?;
-        std::fs::write(&marker, executable.to_string_lossy().as_bytes())?;
-    } else if let Err(error) = std::fs::remove_file(&marker)
-        && error.kind() != io::ErrorKind::NotFound
-    {
-        return Err(error);
+    if other_starter(home).is_none() {
+        if mode == StartMode::Claude {
+            std::fs::create_dir_all(home)?;
+            std::fs::write(&marker, executable.to_string_lossy().as_bytes())?;
+        } else if let Err(error) = std::fs::remove_file(&marker)
+            && error.kind() != io::ErrorKind::NotFound
+        {
+            return Err(error);
+        }
     }
     match mode {
         StartMode::Login => registry::write_string(run_key, RUN_VALUE, &login_command(&executable)),
@@ -219,6 +230,13 @@ fn change_settings(
     home: &Path,
     change: UiSettingsChange,
 ) -> Result<UiSettings, String> {
+    if change.start_mode == Some(StartMode::Claude)
+        && let Some(program) = other_starter(home)
+    {
+        return Err(format!(
+            "{program} already starts with your sessions. Turn that off in its settings first."
+        ));
+    }
     let start_mode_changed = change.start_mode.is_some();
     positions::save_ui_settings(home, change)
         .map_err(|error| format!("cannot save the settings: {error}"))?;
@@ -380,6 +398,32 @@ mod tests {
         assert!(!marker.exists());
         assert!(!registry::tests::has_value(&run_key, RUN_VALUE).unwrap());
         apply_start_mode(&home, StartMode::Manual, &run_key).unwrap();
+        std::fs::remove_dir_all(&home).unwrap();
+        registry::tests::delete_key(&run_key).unwrap();
+    }
+
+    #[test]
+    fn a_marker_that_names_another_installed_app_is_left_alone() {
+        let run_key = format!(r"Software\Beacon-test-other-{}", std::process::id());
+        let home = std::env::temp_dir().join(format!("beacon-other-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        std::fs::create_dir_all(&home).unwrap();
+        let marker = home.join(AUTOSTART_FILE);
+        let other = home.join("lattice.exe");
+        let named = other.display().to_string();
+        std::fs::write(&other, "").unwrap();
+        std::fs::write(&marker, &named).unwrap();
+        assert_eq!(other_starter(&home).as_deref(), Some("lattice.exe"));
+        assert_eq!(positions::ui_settings(&home).start_mode, StartMode::Manual);
+        for mode in [StartMode::Claude, StartMode::Manual, StartMode::Login] {
+            apply_start_mode(&home, mode, &run_key).unwrap();
+            assert_eq!(std::fs::read_to_string(&marker).unwrap(), named);
+        }
+        std::fs::remove_file(&other).unwrap();
+        assert_eq!(other_starter(&home), None);
+        assert_eq!(positions::ui_settings(&home).start_mode, StartMode::Claude);
+        apply_start_mode(&home, StartMode::Claude, &run_key).unwrap();
+        assert_ne!(std::fs::read_to_string(&marker).unwrap(), named);
         std::fs::remove_dir_all(&home).unwrap();
         registry::tests::delete_key(&run_key).unwrap();
     }

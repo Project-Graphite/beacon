@@ -29,6 +29,7 @@
 | `beacon usage` | `--refresh` | Prints account limits and token use per session. `--refresh` asks Claude Code for a new reading. |
 | `beacon install` | `--provider claude\|codex\|antigravity\|copilot`, `--settings <path>`, `--account <name>`, `--yes` | Previews the hook changes; `--yes` applies them. The provider defaults to `claude`. |
 | `beacon uninstall` | same as `install` | Previews the removal of the hooks; `--yes` applies it. |
+| `beacon uninstall --all` | `--yes` | The same for every connected app and Claude Code account. |
 | `beacon doctor` | `--settings <path>`, `--account <name>` | Checks the Claude Code hooks, the core and a helper round trip. |
 | `beacon daemon` | none | Runs the core without the app. |
 | `beacon stop` | none | Stops the core. |
