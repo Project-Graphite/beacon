@@ -6,13 +6,14 @@ This page lists symptoms of Beacon problems with their causes and resolutions. R
 | :--- | :--- | :--- |
 | `beacon` is not recognised in a terminal. | `beacon.exe` is not on `PATH`. | Run it from `%LOCALAPPDATA%\Beacon\app` or by full path. |
 | SmartScreen warns when running the installer. | The installer is not code-signed. | Choose **More info**, then **Run anyway**. |
-| No sessions appear. | The app's hooks are not installed, or Beacon was installed before the app was connected. | Connect the app from **Settings > Session integrations**, or run `beacon install --yes`. Then start a new session. |
+| No sessions appear. | The app's hooks are not installed, or Beacon was installed before the app was connected. | Connect the app from **Settings > Session integrations**, or run `beacon install --provider <name> --yes`. Then start a new session. |
 | `doctor` reports `core: no endpoint file ... start beacon daemon`. | The core has never run, or the Beacon home differs from the one in `BEACON_HOME`. | Start `beacon-app.exe`, or run `beacon daemon`. |
 | `doctor` reports `the endpoint file exists but the core is unreachable`. | The core stopped or crashed and left `endpoint` behind. | Start `beacon-app.exe` or `beacon daemon`; the file is rewritten on start. |
 | `doctor` reports `disableAllHooks: true ... so no hook runs`. | The Claude Code settings disable every hook. | Remove `disableAllHooks` or set it to `false` in the settings file named in the message. |
 | `doctor` reports a managed policy problem. | A managed settings file in `C:\Program Files\ClaudeCode` sets `allowManagedHooksOnly`. | Change the managed policy. A policy delivered through the registry is not checked by `doctor`; if it sets `allowManagedHooksOnly`, Beacon cannot work. |
 | `doctor` reports `helper: missing`. | The helper copy in `%LOCALAPPDATA%\Beacon\bin` was removed. | Run `beacon install --yes` to copy it again. |
 | `doctor` warns that `claude.exe` is not on `PATH`. | Beacon cannot run `claude agents --json`, so sessions are not reconciled. | Add Claude Code to `PATH`. |
+| `the running Beacon is newer than this program understands`. | An older program, such as a portable `beacon.exe` or Lattice, reached a newer Beacon. | Update that program. |
 | `beacon install` reports an error about the settings file. | The settings file is not valid JSON, or its top level is not an object. | Fix the file; Beacon does not rewrite a file it cannot parse. |
 | The Codex hooks do not run. | Codex requires hook commands to be reviewed. | Run `/hooks` in Codex and trust Beacon's commands. |
 | Installing the Codex or Antigravity hooks fails with a message about the helper path. | The helper path contains `%`, `"` or a line break, which Windows hook shells cannot quote safely. | Use a Beacon home folder (`BEACON_HOME`) whose path has none of these characters. |

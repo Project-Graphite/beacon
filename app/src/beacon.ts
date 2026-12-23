@@ -396,6 +396,8 @@ export const previewAttention = () =>
     if (!commandMissing(error)) throw error;
   });
 export const openLogsFolder = () => invoke<void>('open_logs_folder');
+export const findUpdate = () => invoke<string | null>('find_update');
+export const openUpdate = () => invoke<void>('open_update');
 let lastAppInfo: AppInfo | null = null;
 export const appInfo = () => invoke<AppInfo>('app_info').then((info) => (lastAppInfo = info));
 export const cachedAppInfo = () => lastAppInfo;

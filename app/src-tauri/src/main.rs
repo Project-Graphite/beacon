@@ -19,6 +19,7 @@ mod shell;
 mod sounds;
 mod toasts;
 mod tray;
+mod updates;
 mod usage_limits;
 mod wakes;
 
@@ -135,6 +136,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             away::test_away,
             alerts::get_alerts,
             alerts::clear_alerts,
+            updates::find_update,
+            updates::open_update,
         ])
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

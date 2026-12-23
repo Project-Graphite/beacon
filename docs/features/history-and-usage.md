@@ -18,7 +18,7 @@ The statistics view totals the sessions that ended in the last 7 or 30 days: ses
 
 Claude Code stores the plan limits of the 5-hour and 7-day windows in each account's `.claude.json`; Beacon reads them from there. The panel header shows a usage ring, and **Settings > Accounts** shows each account with its usage.
 
-Selecting the usage ring in the header, **Refresh** in **Settings > Accounts** or `beacon usage --refresh` asks for a new reading by running one `claude -p --model haiku` request with hooks disabled and no session persistence. It spends a small request on the account and has a timeout of 60 seconds. Beacon makes no other network connections of its own, apart from [away alerts](away-alerts.md).
+Selecting the usage ring in the header, **Refresh** in **Settings > Accounts** or `beacon usage --refresh` asks for a new reading by running one `claude -p --model haiku` request with hooks disabled and no session persistence. It spends a small request on the account and has a timeout of 60 seconds. Beacon makes no other network connections of its own, apart from [away alerts](away-alerts.md) and **Check for updates** in **Settings > About**.
 
 ## Usage warnings
 

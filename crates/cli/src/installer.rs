@@ -316,6 +316,27 @@ pub fn uninstall(paths: &Paths, apply: bool) -> Result<String, String> {
     Ok(report)
 }
 
+pub fn refresh_accounts(
+    default: &Paths,
+    apply: bool,
+) -> Result<Vec<Result<String, String>>, String> {
+    Ok(read_records(default)?
+        .into_iter()
+        .filter(|record| record.settings_path.is_file())
+        .map(|record| {
+            install(
+                &Paths {
+                    settings: record.settings_path,
+                    home: default.home.clone(),
+                    helper_source: default.helper_source.clone(),
+                    managed_dir: default.managed_dir.clone(),
+                },
+                apply,
+            )
+        })
+        .collect())
+}
+
 pub fn uninstall_accounts(
     default: &Paths,
     apply: bool,

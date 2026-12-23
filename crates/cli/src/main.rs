@@ -140,19 +140,8 @@ fn run(command: Command) -> Result<ExitCode, String> {
             );
             Ok(ExitCode::SUCCESS)
         }
-        Command::UninstallAll { yes } => {
-            let mut code = ExitCode::SUCCESS;
-            for outcome in integrations::uninstall_all(yes)? {
-                match outcome {
-                    Ok(report) => print!("{report}"),
-                    Err(message) => {
-                        eprintln!("beacon: {message}");
-                        code = ExitCode::FAILURE;
-                    }
-                }
-            }
-            Ok(code)
-        }
+        Command::UninstallAll { yes } => Ok(report_each(integrations::uninstall_all(yes)?)),
+        Command::Refresh { yes } => Ok(report_each(integrations::refresh_all(yes)?)),
         Command::Integration {
             provider,
             install,
@@ -162,8 +151,15 @@ fn run(command: Command) -> Result<ExitCode, String> {
             Ok(ExitCode::SUCCESS)
         }
         Command::Doctor { settings, account } => {
-            let (report, healthy) =
-                doctor::run(&accounts::claude_paths(settings, account.as_deref())?);
+            let others = if settings.is_none() && account.is_none() {
+                integrations::connected()?
+            } else {
+                Vec::new()
+            };
+            let (report, healthy) = doctor::run_with(
+                &accounts::claude_paths(settings, account.as_deref())?,
+                &others,
+            );
             print!("{report}");
             Ok(if healthy {
                 ExitCode::SUCCESS
@@ -179,8 +175,25 @@ fn beacon_home() -> Result<PathBuf, String> {
         .ok_or_else(|| "cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA".to_string())
 }
 
+fn report_each(outcomes: Vec<Result<String, String>>) -> ExitCode {
+    let mut code = ExitCode::SUCCESS;
+    for outcome in outcomes {
+        match outcome {
+            Ok(report) => print!("{report}"),
+            Err(message) => {
+                eprintln!("beacon: {message}");
+                code = ExitCode::FAILURE;
+            }
+        }
+    }
+    code
+}
+
 pub fn connect(home: &Path) -> Result<ControlClient, String> {
     ControlClient::connect(home).map_err(|error| {
+        if error.kind() == io::ErrorKind::Unsupported {
+            return error.to_string();
+        }
         format!(
             "no Beacon core is running for {} ({error}); start one with `beacon daemon`",
             home.display()

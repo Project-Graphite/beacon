@@ -38,6 +38,7 @@ const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
     },
   ],
   app_info: () => ({ version, home: 'C:\\Users\\you\\AppData\\Local\\Beacon' }),
+  find_update: () => null,
   get_overlay: () => overlay,
   get_alerts: () => alerts,
   clear_alerts: () => {

@@ -6,7 +6,7 @@ use crate::progress::{Step, Task};
 use crate::prompts::PromptPath;
 use crate::session::Session;
 use crate::state::PermissionKind;
-use beacon_protocol::{Channel, Endpoint, encode_preamble};
+use beacon_protocol::{Channel, ENDPOINT_FILE, Endpoint, VERSION, encode_preamble};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fs::File;
@@ -230,12 +230,19 @@ pub struct ControlClient {
 
 impl ControlClient {
     pub fn connect(home: &Path) -> io::Result<ControlClient> {
-        let endpoint = Endpoint::read(home).ok_or_else(|| {
+        let written = std::fs::read_to_string(home.join(ENDPOINT_FILE)).unwrap_or_default();
+        let endpoint = Endpoint::parse(&written).ok_or_else(|| {
             io::Error::new(
                 io::ErrorKind::NotFound,
                 format!("no usable endpoint file in {}", home.display()),
             )
         })?;
+        if Endpoint::version_in(&written) > VERSION {
+            return Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "the running Beacon is newer than this program understands; update this program",
+            ));
+        }
         let mut pipe = platform::open_pipe(&endpoint.pipe_name, Duration::from_secs(2))?;
         pipe.write_all(&encode_preamble(Channel::Control, &endpoint.token)?)?;
         Ok(ControlClient {
@@ -292,6 +299,8 @@ impl Iterator for Subscription {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::progress::StepKind;
+    use crate::session::Provider;
 
     #[test]
     fn requests_have_the_documented_shapes() {
@@ -428,6 +437,36 @@ mod tests {
             assert_eq!(serde_json::to_string(&request).unwrap(), json);
             assert_eq!(serde_json::from_str::<Request>(json).unwrap(), request);
         }
+    }
+
+    #[test]
+    fn a_newer_core_is_refused_with_a_reason() {
+        let home = std::env::temp_dir().join(format!("beacon-newer-{}", std::process::id()));
+        std::fs::create_dir_all(&home).unwrap();
+        let written = Endpoint {
+            pipe_name: r"\\.\pipe\beacon-newer".to_string(),
+            token: "a".repeat(64),
+        }
+        .to_file_text();
+        std::fs::write(
+            home.join(ENDPOINT_FILE),
+            written.replace(&format!("\n{VERSION}\n"), &format!("\n{}\n", VERSION + 1)),
+        )
+        .unwrap();
+        let refused = ControlClient::connect(&home).err().unwrap();
+        assert_eq!(refused.kind(), io::ErrorKind::Unsupported);
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn a_session_from_an_agent_this_version_does_not_know_is_still_read() {
+        let mut session = serde_json::to_value(Session::new("s", 1)).unwrap();
+        session["provider"] = "newagent".into();
+        session["step_current"] = serde_json::json!({"kind": "dream", "label": "Dreaming"});
+        session["something_new"] = true.into();
+        let session: Session = serde_json::from_value(session).unwrap();
+        assert_eq!(session.provider, Provider::External);
+        assert_eq!(session.step_current.unwrap().kind, StepKind::Notice);
     }
 
     #[test]

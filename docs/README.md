@@ -29,6 +29,6 @@ Beacon is a Windows tray app and overlay that lists every running Claude Code, C
 - [Configuration](configuration.md): settings, configuration files, environment variables and where Beacon keeps its data.
 - [Features](features/README.md): the overlay, panel, requests, prompts, notifications, away alerts, history and accounts.
 - [Architecture](architecture.md): components, data flow, storage, security and session lifecycle.
-- [Reference](reference/README.md): the command line, hook events, session states and keyboard shortcuts.
+- [Reference](reference/README.md): the command line, the connection for other programs, hook events, session states and keyboard shortcuts.
 - [Development](development.md): repository layout, build and test commands, CI and releases.
 - [Troubleshooting](troubleshooting.md): symptoms, causes and resolutions.

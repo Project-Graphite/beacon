@@ -598,6 +598,29 @@ fn each_account_keeps_its_own_record_and_the_helper_stays_until_the_last_uninsta
 }
 
 #[test]
+fn a_refresh_repairs_the_connected_accounts_and_connects_no_other() {
+    let case = case("realistic");
+    let other = other_account(&case);
+    std::fs::write(&other.settings, b"{}").unwrap();
+    assert!(refresh_accounts(&case.paths, true).unwrap().is_empty());
+    assert_eq!(case.settings(), case.input);
+    install(&other, true).unwrap();
+    std::fs::write(&other.settings, b"{}").unwrap();
+    for outcome in refresh_accounts(&case.paths, true).unwrap() {
+        outcome.unwrap();
+    }
+    assert_eq!(case.settings(), case.input);
+    assert!(
+        std::fs::read_to_string(&other.settings)
+            .unwrap()
+            .contains("beacon")
+    );
+    std::fs::remove_file(&other.settings).unwrap();
+    assert!(refresh_accounts(&case.paths, true).unwrap().is_empty());
+    assert!(!other.settings.exists());
+}
+
+#[test]
 fn uninstalling_the_accounts_restores_each_one_and_removes_the_helper_last() {
     let case = case("realistic");
     let other = other_account(&case);

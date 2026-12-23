@@ -27,7 +27,7 @@ connected app --hook event--> beacon-hook.exe --named pipe--> core --> panel, ov
 2. The helper reads `endpoint` from the Beacon home folder, opens the named pipe within 150 ms and writes one frame that carries the token, the event name, the helper's process identifier and a fixed set of environment variables.
 3. The core updates the session and publishes a new snapshot to its subscribers: the app, and `beacon status --watch`.
 4. For a waiting event (`PermissionRequest`, `Elicitation`, `Stop`, the doctor probe and the stop waiter), the helper keeps the pipe open and prints the core's reply. A permission request is answered when the user decides in the panel, a toast or `beacon decide`.
-5. The app and the CLI send control requests (decisions, prompts, snoozes, acknowledgements, configuration) over the same pipe, as frames with the control magic `BCC1` instead of the hook magic `BCN1`.
+5. The app and the CLI send control requests (decisions, prompts, snoozes, acknowledgements, configuration) over the same pipe, with the control magic `BCC1` instead of the hook magic `BCN1`, as one JSON object on each line. Other programs can use the same requests; see [Connecting another program](reference/connection.md).
 
 ### Fail-open budgets
 
@@ -57,7 +57,7 @@ Beacon stores everything in the Beacon home folder and in the connected apps' ow
 - The core listens on one named pipe, `\\.\pipe\beacon-<random>`, created with a security descriptor that grants access to the current user only. The name and a 64-character hexadecimal token are generated at each start and stored in `endpoint`; every frame must carry the token.
 - Control requests that decide or prompt are refused when the client descends from a Claude Code session process.
 - Secrets are masked where Beacon first stores text; see [Requests](features/requests.md#secrets).
-- Beacon's own code makes no network connections except [away alerts](features/away-alerts.md), which the user configures. Refreshing usage runs one `claude -p` request through Claude Code, only on request.
+- Beacon's own code makes no network connections except [away alerts](features/away-alerts.md), which the user configures, and **Check for updates**, which asks GitHub for the newest version when the user presses it. Refreshing usage runs one `claude -p` request through Claude Code, only on request.
 - Hook helper copies live in the Beacon home folder, so a connected app's settings point at a path Beacon controls.
 
 ## Frontend and host

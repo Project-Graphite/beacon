@@ -135,6 +135,7 @@ pub enum Provider {
     Codex,
     Antigravity,
     Copilot,
+    #[serde(other)]
     External,
 }
 
