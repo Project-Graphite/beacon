@@ -127,8 +127,15 @@ impl Endpoint {
         Endpoint::parse(&std::fs::read_to_string(home.join(ENDPOINT_FILE)).ok()?)
     }
 
+    pub fn version_in(text: &str) -> u32 {
+        text.lines()
+            .nth(2)
+            .and_then(|line| line.trim().parse().ok())
+            .unwrap_or(1)
+    }
+
     pub fn to_file_text(&self) -> String {
-        format!("{}\n{}\n", self.pipe_name, self.token)
+        format!("{}\n{}\n{VERSION}\n", self.pipe_name, self.token)
     }
 }
 
@@ -397,6 +404,23 @@ mod tests {
             Endpoint::parse(&endpoint.to_file_text().replace('\n', "\r\n")),
             Some(endpoint)
         );
+    }
+
+    #[test]
+    fn the_endpoint_file_gives_the_version_and_one_without_it_is_the_first() {
+        let endpoint = Endpoint {
+            pipe_name: r"\\.\pipe\beacon-0123456789abcdef".to_string(),
+            token: TOKEN.to_string(),
+        };
+        let written = endpoint.to_file_text();
+        assert_eq!(Endpoint::version_in(&written), VERSION);
+        assert_eq!(
+            Endpoint::version_in(&format!("{}\n{TOKEN}\n", endpoint.pipe_name)),
+            1
+        );
+        let newer = format!("{}\r\n{TOKEN}\r\n7\r\nmore\r\n", endpoint.pipe_name);
+        assert_eq!(Endpoint::version_in(&newer), 7);
+        assert_eq!(Endpoint::parse(&newer), Some(endpoint));
     }
 
     #[test]

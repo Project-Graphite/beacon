@@ -19,7 +19,7 @@ const COALESCE: Duration = Duration::from_secs(5);
 const MIN_GAP: Duration = Duration::from_secs(30);
 const POLL: Duration = Duration::from_secs(10);
 const DETAIL_CHARS: usize = 160;
-const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -306,7 +306,7 @@ fn curl_config(settings: &AwaySettings, push: &Push) -> Result<String, String> {
     Ok(lines.join("\n"))
 }
 
-fn curl_path() -> PathBuf {
+pub fn curl_path() -> PathBuf {
     PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into()))
         .join("System32")
         .join("curl.exe")

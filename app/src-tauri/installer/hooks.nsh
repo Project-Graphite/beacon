@@ -1,6 +1,8 @@
 Var BeaconKeepSetup
 Var BeaconUnhookResult
 Var BeaconSharedWithLattice
+Var BeaconAgents
+Var BeaconAgentsFailed
 
 !define LATTICE_UNINSTALL_KEY "Software\Microsoft\Windows\CurrentVersion\Uninstall\{7C2B1B0E-5B0C-4C38-9C0B-2F1D7B9E6A41}_is1"
 
@@ -31,12 +33,39 @@ FunctionEnd
   !insertmacro BeaconStop
 !macroend
 
-!macro BeaconRefreshProvider Provider Label
-  ${If} ${FileExists} "$LOCALAPPDATA\Beacon\bin\${Provider}\beacon-hook.exe"
+!macro BeaconEachAgent Do
+  !insertmacro ${Do} claude "Claude Code" "" CLAUDE_CONFIG_DIR ".claude\*.*"
+  !insertmacro ${Do} codex "Codex" "codex\" CODEX_HOME ".codex\*.*"
+  !insertmacro ${Do} antigravity "Antigravity" "antigravity\" "" ".gemini\antigravity*"
+  !insertmacro ${Do} copilot "GitHub Copilot" "copilot\" COPILOT_HOME ".copilot\*.*"
+!macroend
+
+!macro BeaconIfNew Helper Variable Folder
+  StrCpy $0 ""
+  !if "${Variable}" != ""
+    ReadEnvStr $0 "${Variable}"
+  !endif
+  ${If} $0 == ""
+    StrCpy $0 "$PROFILE\${Folder}"
+  ${Else}
+    StrCpy $0 "$0\*.*"
+  ${EndIf}
+  ${If} ${FileExists} "$0"
+  ${AndIfNot} ${FileExists} "$LOCALAPPDATA\Beacon\bin\${Helper}beacon-hook.exe"
+!macroend
+
+!macro BeaconNameAgent Provider Label Helper Variable Folder
+  !insertmacro BeaconIfNew "${Helper}" "${Variable}" "${Folder}"
+    StrCpy $BeaconAgents "$BeaconAgents$\n    ${Label}"
+  ${EndIf}
+!macroend
+
+!macro BeaconConnectAgent Provider Label Helper Variable Folder
+  !insertmacro BeaconIfNew "${Helper}" "${Variable}" "${Folder}"
     nsExec::Exec '"$INSTDIR\beacon.exe" install --provider ${Provider} --yes'
     Pop $0
     ${If} $0 <> 0
-      MessageBox MB_OK|MB_ICONEXCLAMATION "The ${Label} integration could not be refreshed. Open Session integrations in Beacon to repair it." /SD IDOK
+      StrCpy $BeaconAgentsFailed "$BeaconAgentsFailed$\n    ${Label}"
     ${EndIf}
   ${EndIf}
 !macroend
@@ -64,22 +93,25 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
-  StrCpy $1 6
+  nsExec::Exec '"$INSTDIR\beacon.exe" install --connected --yes'
+  Pop $0
+  ${If} $0 <> 0
+    MessageBox MB_OK|MB_ICONEXCLAMATION "Beacon could not refresh its hooks for every connected agent. Open Session integrations in Beacon's settings to repair them." /SD IDOK
+  ${EndIf}
+  StrCpy $BeaconAgents ""
+  StrCpy $BeaconAgentsFailed ""
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
-    MessageBox MB_YESNO|MB_ICONQUESTION "Connect Beacon to Claude Code now? This adds Beacon's hooks to your Claude Code settings (a backup is kept)." IDYES +2
-    StrCpy $1 7
+    !insertmacro BeaconEachAgent BeaconNameAgent
   ${EndIf}
-  ${If} $1 = 6
-    nsExec::Exec '"$INSTDIR\beacon.exe" install --yes'
-    Pop $0
-    ${If} $0 <> 0
-      MessageBox MB_OK|MB_ICONEXCLAMATION "Beacon could not be connected to Claude Code. Run 'beacon install' from a terminal, or use Install in Beacon's settings, to try again." /SD IDOK
+  ${If} $BeaconAgents != ""
+    MessageBox MB_YESNO|MB_ICONQUESTION "Beacon found these coding agents on this PC:$\n$BeaconAgents$\n$\nConnect Beacon to them now? This adds Beacon's hooks to their settings and keeps a backup. You can change this later under Session integrations in Beacon's settings." IDNO beacon_agents_done
+    !insertmacro BeaconEachAgent BeaconConnectAgent
+    ${If} $BeaconAgentsFailed != ""
+      MessageBox MB_OK|MB_ICONEXCLAMATION "Beacon could not be connected to:$\n$BeaconAgentsFailed$\n$\nOpen Session integrations in Beacon's settings to try again."
     ${EndIf}
+    beacon_agents_done:
   ${EndIf}
-  !insertmacro BeaconRefreshProvider codex "Codex"
-  !insertmacro BeaconRefreshProvider antigravity "Antigravity"
-  !insertmacro BeaconRefreshProvider copilot "GitHub Copilot"
   Exec '"$INSTDIR\beacon-app.exe" --background'
 !macroend
 

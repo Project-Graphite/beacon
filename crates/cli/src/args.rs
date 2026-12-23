@@ -26,6 +26,7 @@ Usage:
   beacon unsnooze <session-id-or-unique-prefix|all>
   beacon usage [--refresh]
   beacon install [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
+  beacon install --connected [--yes]
   beacon uninstall [--provider claude|codex|antigravity|copilot] [--settings <claude-path> | --account <name>] [--yes]
   beacon uninstall --all [--yes]
   beacon doctor [--settings <path> | --account <name>]
@@ -116,6 +117,9 @@ pub enum Command {
         yes: bool,
     },
     UninstallAll {
+        yes: bool,
+    },
+    Refresh {
         yes: bool,
     },
     Integration {
@@ -260,6 +264,11 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
         ("uninstall", options) if options.iter().any(|option| option == "--all") => {
             Ok(Command::UninstallAll {
                 yes: Options::parse(options, &["--all", "--yes"], &[])?.has("--yes"),
+            })
+        }
+        ("install", options) if options.iter().any(|option| option == "--connected") => {
+            Ok(Command::Refresh {
+                yes: Options::parse(options, &["--connected", "--yes"], &[])?.has("--yes"),
             })
         }
         ("install" | "uninstall", _) => {
@@ -742,6 +751,16 @@ mod tests {
                 account: None
             })
         );
+    }
+
+    #[test]
+    fn refreshing_what_is_connected_takes_no_single_target() {
+        assert_eq!(
+            parsed(&["install", "--connected", "--yes"]),
+            Ok(Command::Refresh { yes: true })
+        );
+        assert!(parsed(&["install", "--connected", "--provider", "codex"]).is_err());
+        assert!(parsed(&["uninstall", "--connected"]).is_err());
     }
 
     #[test]

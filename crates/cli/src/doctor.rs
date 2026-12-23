@@ -1,4 +1,5 @@
 use crate::installer::{Paths, REGISTRY_NOTICE, managed_policy_findings};
+use crate::integrations::Integration;
 use crate::settings::{self, HANDLERS};
 use crate::surface_label;
 use beacon_core::{ControlClient, Endpoint, Request, Snapshot};
@@ -95,18 +96,35 @@ pub fn installation_checks(paths: &Paths) -> Vec<Check> {
 }
 
 pub fn run(paths: &Paths) -> (String, bool) {
-    let helper = paths.helper();
-    let mut checks = installation_checks(paths);
+    run_with(paths, &[])
+}
+
+pub fn run_with(paths: &Paths, others: &[Integration]) -> (String, bool) {
+    let claude = others.is_empty() || hooks_status(paths).state != HooksState::NotInstalled;
+    let mut checks = if claude {
+        installation_checks(paths)
+    } else {
+        vec![(Level::Ok, "claude: not connected".to_string())]
+    };
+    checks.extend(others.iter().map(Integration::check));
     let (core, snapshot) = core_check(&paths.home);
     checks.push(core);
+    let helper = match others.first() {
+        Some(other) if !claude => other.helper().to_path_buf(),
+        _ => paths.helper(),
+    };
     checks.push(round_trip(&paths.home, &helper, ROUND_TRIP_TIMEOUT));
-    checks.push(match find_on_path(CLAUDE_FILE_NAME) {
-        Some(claude) => (Level::Ok, format!("claude: {}", claude.display())),
-        None => (
-            Level::Warn,
-            format!("claude: {CLAUDE_FILE_NAME} is not on PATH, so sessions cannot be reconciled"),
-        ),
-    });
+    if claude {
+        checks.push(match find_on_path(CLAUDE_FILE_NAME) {
+            Some(claude) => (Level::Ok, format!("claude: {}", claude.display())),
+            None => (
+                Level::Warn,
+                format!(
+                    "claude: {CLAUDE_FILE_NAME} is not on PATH, so sessions cannot be reconciled"
+                ),
+            ),
+        });
+    }
     checks.push(surfaces(snapshot.as_ref()));
     let report = checks
         .iter()

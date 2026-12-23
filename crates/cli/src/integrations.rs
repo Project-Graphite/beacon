@@ -1,14 +1,14 @@
-use crate::doctor::{HooksState, HooksStatus};
+use crate::doctor::{Check, HooksState, HooksStatus, Level};
 use crate::installer::{
-    changes, install_helper, prune_backups, read_optional, remove_if_present, uninstall_accounts,
-    unused_backup, write_atomic,
+    changes, helper_version, install_helper, prune_backups, read_optional, refresh_accounts,
+    remove_if_present, uninstall_accounts, unused_backup, write_atomic,
 };
 use crate::settings::{self, HELPER_FILE_NAME, TextFormat};
 use crate::{Context, accounts};
 use beacon_core::{Provider, home_dir};
 use beacon_protocol::USER_HOME_ENV;
 use serde_json::{Map, Value, json};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 const ANTIGRAVITY_GROUP: &str = "project-graphite-beacon";
@@ -30,14 +30,31 @@ const COPILOT_EVENTS: &[&str] = &[
     "Stop",
     "SessionEnd",
 ];
+const OTHERS: [Provider; 3] = [Provider::Codex, Provider::Antigravity, Provider::Copilot];
 static CHANGES: Mutex<()> = Mutex::new(());
+
+pub fn connected() -> Result<Vec<Integration>, String> {
+    let mut found = OTHERS
+        .into_iter()
+        .map(Integration::resolve)
+        .collect::<Result<Vec<_>, _>>()?;
+    found.retain(Integration::is_connected);
+    Ok(found)
+}
+
+pub fn refresh_all(apply: bool) -> Result<Vec<Result<String, String>>, String> {
+    let mut outcomes = refresh_accounts(&accounts::claude_paths(None, None)?, apply)?;
+    outcomes.extend(
+        connected()?
+            .iter()
+            .map(|integration| integration.change(true, apply)),
+    );
+    Ok(outcomes)
+}
 
 pub fn uninstall_all(apply: bool) -> Result<Vec<Result<String, String>>, String> {
     let mut outcomes = uninstall_accounts(&accounts::claude_paths(None, None)?, apply)?;
-    outcomes.extend(
-        [Provider::Codex, Provider::Antigravity, Provider::Copilot]
-            .map(|provider| Integration::resolve(provider)?.change(false, apply)),
-    );
+    outcomes.extend(OTHERS.map(|provider| Integration::resolve(provider)?.change(false, apply)));
     Ok(outcomes)
 }
 
@@ -323,6 +340,41 @@ impl Integration {
         Ok(())
     }
 
+    pub fn helper(&self) -> &Path {
+        &self.helper
+    }
+
+    fn is_connected(&self) -> bool {
+        self.helper.is_file()
+            || self
+                .read()
+                .ok()
+                .flatten()
+                .is_some_and(|bytes| String::from_utf8_lossy(&bytes).contains(HELPER_FILE_NAME))
+    }
+
+    pub fn check(&self) -> Check {
+        let status = self.status();
+        let name = self.provider.key();
+        match status.state {
+            HooksState::Installed => (
+                Level::Ok,
+                format!("{name}: hooks registered in {}", self.path.display()),
+            ),
+            HooksState::NotInstalled => (
+                Level::Fail,
+                format!(
+                    "{name}: hooks missing in {}; run `beacon install --provider {name} --yes`",
+                    self.path.display()
+                ),
+            ),
+            HooksState::NeedsRepair => (
+                Level::Fail,
+                format!("{name}: {}", status.problems.join("; ")),
+            ),
+        }
+    }
+
     pub fn status(&self) -> HooksStatus {
         let mut status = HooksStatus {
             state: HooksState::NotInstalled,
@@ -412,6 +464,7 @@ impl Integration {
             )?;
         }
         if !install {
+            remove_if_present(&helper_version(&self.helper))?;
             remove_if_present(&self.helper)?;
         }
         report.push_str(if install {
@@ -456,6 +509,13 @@ mod tests {
             std::fs::write(&integration.path, existing.to_string()).unwrap();
             integration.change(true, false).unwrap();
             assert_eq!(integration.status().state, HooksState::NotInstalled);
+            assert!(!integration.is_connected());
+            integration.change(true, true).unwrap();
+            assert!(integration.is_connected());
+            assert_eq!(integration.check().0, Level::Ok);
+            std::fs::remove_file(&integration.helper).unwrap();
+            assert!(integration.is_connected());
+            assert_eq!(integration.check().0, Level::Fail);
             integration.change(true, true).unwrap();
             let first = integration.read().unwrap();
             assert_eq!(integration.status().state, HooksState::Installed);
@@ -464,6 +524,7 @@ mod tests {
             integration.change(false, true).unwrap();
             assert_eq!(integration.status().state, HooksState::NotInstalled);
             assert!(!integration.helper.exists());
+            assert!(!helper_version(&integration.helper).exists());
             let after: Value =
                 serde_json::from_slice(&integration.read().unwrap().unwrap()).unwrap();
             assert_eq!(after, existing);

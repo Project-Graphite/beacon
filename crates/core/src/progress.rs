@@ -32,9 +32,10 @@ pub enum StepKind {
     Permission,
     Question,
     Plan,
-    Notice,
     Finish,
     Error,
+    #[serde(other)]
+    Notice,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

@@ -621,6 +621,65 @@ fn each_account_keeps_its_own_record_and_the_helper_stays_until_the_last_uninsta
 }
 
 #[test]
+fn a_refresh_repairs_the_connected_accounts_and_connects_no_other() {
+    let case = case("realistic");
+    let other = other_account(&case);
+    std::fs::write(&other.settings, b"{}").unwrap();
+    assert!(refresh_accounts(&case.paths, true).unwrap().is_empty());
+    assert_eq!(case.settings(), case.input);
+    install(&other, true).unwrap();
+    std::fs::write(&other.settings, b"{}").unwrap();
+    for outcome in refresh_accounts(&case.paths, true).unwrap() {
+        outcome.unwrap();
+    }
+    assert_eq!(case.settings(), case.input);
+    assert!(
+        std::fs::read_to_string(&other.settings)
+            .unwrap()
+            .contains("beacon")
+    );
+    std::fs::remove_file(&other.settings).unwrap();
+    assert!(refresh_accounts(&case.paths, true).unwrap().is_empty());
+    assert!(!other.settings.exists());
+}
+
+#[test]
+fn a_helper_from_a_newer_beacon_is_kept_and_an_older_one_is_replaced() {
+    let case = case("realistic");
+    let helper = case.paths.helper();
+    for (version, kept) in [
+        (Some("999.0.0"), true),
+        (Some("0.0.1"), false),
+        (Some(VERSION), false),
+        (Some("unknown"), false),
+        (None, false),
+    ] {
+        std::fs::create_dir_all(case.paths.bin()).unwrap();
+        std::fs::write(&helper, b"another helper").unwrap();
+        match version {
+            Some(version) => std::fs::write(helper_version(&helper), version).unwrap(),
+            None => std::fs::remove_file(helper_version(&helper)).unwrap(),
+        }
+        install(&case.paths, true).unwrap();
+        assert_eq!(
+            std::fs::read(&helper).unwrap() == b"another helper",
+            kept,
+            "{version:?}"
+        );
+        assert_eq!(
+            std::fs::read_to_string(helper_version(&helper)).unwrap(),
+            if kept { "999.0.0" } else { VERSION }
+        );
+    }
+    std::fs::remove_file(&helper).unwrap();
+    std::fs::write(helper_version(&helper), "999.0.0").unwrap();
+    install(&case.paths, true).unwrap();
+    assert!(helper.is_file());
+    uninstall(&case.paths, true).unwrap();
+    assert!(!helper.exists() && !helper_version(&helper).exists());
+}
+
+#[test]
 fn uninstalling_the_accounts_restores_each_one_and_removes_the_helper_last() {
     let case = case("realistic");
     let other = other_account(&case);

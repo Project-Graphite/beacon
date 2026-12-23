@@ -42,6 +42,8 @@ fn main() {
             "test_away",
             "get_alerts",
             "clear_alerts",
+            "find_update",
+            "open_update",
         ]),
     ))
     .expect("the Tauri build script failed");

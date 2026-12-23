@@ -4,9 +4,11 @@ import {
   appInfo,
   cachedAppInfo,
   cachedOverlay,
+  findUpdate,
   getOverlay,
   onSettingsChanged,
   openLogsFolder,
+  openUpdate,
   previewAttention,
   quitApp,
   setConfig,
@@ -73,6 +75,8 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
   const [info, setInfo] = useState<AppInfo | null>(cachedAppInfo);
   const [overlay, setOverlay] = useState<Overlay | null>(cachedOverlay);
   const [stallText, setStallText] = useState<string | null>(null);
+  const [update, setUpdate] = useState<string | null>();
+  const [checking, setChecking] = useState(false);
   const [errors, setErrors] = useState<Partial<Record<SettingsPart, string | null>>>({});
 
   const attempt = <T,>(part: SettingsPart, work: Promise<T>, done?: (value: T) => void) =>
@@ -104,6 +108,11 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
       return;
     }
     attempt('behaviour', setConfig({ stall_minutes: minutes }), () => setStallText(null));
+  };
+
+  const checkForUpdate = () => {
+    setChecking(true);
+    void attempt('about', findUpdate(), setUpdate).finally(() => setChecking(false));
   };
 
   const target = overlay?.displays.find((display) => display.target);
@@ -423,6 +432,19 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
               {info?.version}
             </span>
           )}
+        </SettingsRow>
+        <SettingsRow label="Updates" help="Asks GitHub for the newest version. Beacon checks only when you press this.">
+          {(field) =>
+            update ? (
+              <OutlineButton id={field.id} aria-describedby={field.helpId} onClick={() => attempt('about', openUpdate())}>
+                Get Beacon {update}
+              </OutlineButton>
+            ) : (
+              <OutlineButton id={field.id} aria-describedby={field.helpId} disabled={checking} onClick={checkForUpdate}>
+                {checking ? 'Checking' : update === null ? 'You have the newest' : 'Check for updates'}
+              </OutlineButton>
+            )
+          }
         </SettingsRow>
         <SettingsRow label="Home" help={info?.home}>
           {(field) => (

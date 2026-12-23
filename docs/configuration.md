@@ -18,11 +18,12 @@ Beacon's home folder is `%LOCALAPPDATA%\Beacon`, or the folder in `BEACON_HOME` 
 | `alerts.json` | app | The recent alerts list (up to 50 entries). |
 | `accounts.json` | core | Custom Claude Code account folders added in **Settings > Accounts**. |
 | `install.json` | CLI | Record of the Claude Code hook installation. |
-| `endpoint` | core | Pipe name and a 64-character hexadecimal token, read by the helper and the CLI. |
+| `endpoint` | core | Pipe name, a 64-character hexadecimal token and the version of the [connection](reference/connection.md), read by the helper, the CLI and other programs. |
 | `autostart` | app | Path of the app that the helper starts when a session starts. Present while **Start Beacon** is **When a session starts**. When it names another installed app, such as Lattice, Beacon leaves it alone and shows **Only when I open it**. |
 | `launching` | helper | Throttle marker: the helper starts the app at most once every 20 seconds. |
 | `bin\beacon-hook.exe` | CLI | Helper copy used by the Claude Code hooks. |
 | `bin\<provider>\beacon-hook.exe` | CLI | Helper copy used by the Codex, Antigravity or GitHub Copilot hooks. |
+| `beacon-hook.version` beside each helper | CLI | The Beacon version the helper came from. An older Beacon, or an app built with an older one such as Lattice, leaves a newer helper in place. |
 | `backups\` | CLI | Backups of hook settings files, up to 10 per kind. |
 | `logs\core.log`, `logs\app.log` | core, app | Logs. The core log rotates at 5 MiB. |
 

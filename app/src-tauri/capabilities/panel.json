@@ -44,6 +44,8 @@
     "allow-set-away",
     "allow-test-away",
     "allow-get-alerts",
-    "allow-clear-alerts"
+    "allow-clear-alerts",
+    "allow-find-update",
+    "allow-open-update"
   ]
 }
