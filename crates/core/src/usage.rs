@@ -1,3 +1,4 @@
+use beacon_protocol::USER_HOME_ENV;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashSet};
@@ -41,7 +42,7 @@ pub fn claude_projects_dir() -> Option<PathBuf> {
     std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os("USERPROFILE").map(|profile| PathBuf::from(profile).join(".claude"))
+            std::env::var_os(USER_HOME_ENV).map(|profile| PathBuf::from(profile).join(".claude"))
         })
         .map(|dir| dir.join("projects"))
 }

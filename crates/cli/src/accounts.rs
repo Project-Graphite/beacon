@@ -14,8 +14,7 @@ pub struct AccountView {
 }
 
 pub fn claude_paths(settings: Option<PathBuf>, account: Option<&str>) -> Result<Paths, String> {
-    let home =
-        home_dir().ok_or("cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA")?;
+    let home = home_dir().ok_or(crate::NO_BEACON_HOME)?;
     Paths::resolve(match account {
         Some(account) => Some(accounts::find(&accounts::list(&home), account)?.settings_path()),
         None => settings,

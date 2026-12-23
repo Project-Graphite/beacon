@@ -77,11 +77,31 @@ pub fn external_hook(tag: &str) -> Option<(&str, &str)> {
     .then_some((agent, event))
 }
 
+pub const USER_HOME_ENV: &str = if cfg!(windows) { "USERPROFILE" } else { "HOME" };
+
 pub fn home_dir() -> Option<PathBuf> {
     std::env::var_os(HOME_ENV)
         .filter(|home| !home.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("Beacon")))
+        .or_else(default_home)
+}
+
+#[cfg(windows)]
+fn default_home() -> Option<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|base| PathBuf::from(base).join("Beacon"))
+}
+
+#[cfg(unix)]
+fn default_home() -> Option<PathBuf> {
+    std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|base| base.is_absolute())
+        .or_else(|| {
+            std::env::var_os(USER_HOME_ENV)
+                .filter(|home| !home.is_empty())
+                .map(|home| PathBuf::from(home).join(".local").join("share"))
+        })
+        .map(|base| base.join("beacon"))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

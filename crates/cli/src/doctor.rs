@@ -14,6 +14,11 @@ use std::time::{Duration, Instant};
 
 const ROUND_TRIP_TIMEOUT: Duration = Duration::from_secs(5);
 const DOCTOR_REPLY: &[u8] = br#"{"beacon":"ok"}"#;
+const CLAUDE_FILE_NAME: &str = if cfg!(windows) {
+    "claude.exe"
+} else {
+    "claude"
+};
 
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Level {
@@ -110,11 +115,13 @@ pub fn run_with(paths: &Paths, others: &[Integration]) -> (String, bool) {
     };
     checks.push(round_trip(&paths.home, &helper, ROUND_TRIP_TIMEOUT));
     if claude {
-        checks.push(match find_on_path("claude.exe") {
+        checks.push(match find_on_path(CLAUDE_FILE_NAME) {
             Some(claude) => (Level::Ok, format!("claude: {}", claude.display())),
             None => (
                 Level::Warn,
-                "claude: claude.exe is not on PATH, so sessions cannot be reconciled".to_string(),
+                format!(
+                    "claude: {CLAUDE_FILE_NAME} is not on PATH, so sessions cannot be reconciled"
+                ),
             ),
         });
     }

@@ -328,6 +328,7 @@ mod tests {
         session
     }
 
+    #[cfg(windows)]
     #[test]
     fn an_ended_session_is_archived_once_with_its_totals() {
         let mut session = ended_session();

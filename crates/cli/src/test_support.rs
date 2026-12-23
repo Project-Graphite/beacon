@@ -1,4 +1,5 @@
 use crate::installer::Paths;
+use crate::settings::HELPER_FILE_NAME;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -48,7 +49,7 @@ pub fn built_helper() -> PathBuf {
                 .status()
                 .unwrap();
             assert!(status.success(), "building beacon-hook failed");
-            target.join("debug").join("beacon-hook.exe")
+            target.join("debug").join(HELPER_FILE_NAME)
         })
         .clone()
 }

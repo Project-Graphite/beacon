@@ -4,7 +4,11 @@ use serde_json::ser::{PrettyFormatter, Serializer};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeMap;
 
-pub const HELPER_FILE_NAME: &str = "beacon-hook.exe";
+pub const HELPER_FILE_NAME: &str = if cfg!(windows) {
+    "beacon-hook.exe"
+} else {
+    "beacon-hook"
+};
 const BOM: char = '\u{feff}';
 const STOP_WAITER_TIMEOUT_SECS: u64 = 86_400;
 
@@ -362,6 +366,22 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn beacon_handlers_are_recognised_by_file_name_on_unix() {
+        for command in ["/home/x/.local/share/beacon/bin/beacon-hook", "beacon-hook"] {
+            assert!(is_beacon_handler(&json!({ "command": command })));
+        }
+        for command in [
+            "/opt/beacon-hook.bak",
+            "/opt/beacon-hook.exe",
+            "node hook.js",
+        ] {
+            assert!(!is_beacon_handler(&json!({ "command": command })));
+        }
+    }
+
+    #[cfg(windows)]
     #[test]
     fn beacon_handlers_are_recognised_by_file_name() {
         for command in [
@@ -411,7 +431,11 @@ mod tests {
         }
     }
 
-    const HELPER: &str = r"C:\b\beacon-hook.exe";
+    const HELPER: &str = if cfg!(windows) {
+        r"C:\b\beacon-hook.exe"
+    } else {
+        "/b/beacon-hook"
+    };
 
     #[test]
     fn the_state_changing_events_stay_registered_and_the_label_only_one_is_gone() {
@@ -475,7 +499,7 @@ mod tests {
             .push(json!({"hooks": [beacon_handler("PreToolUse", Shape::Async, HELPER)]}));
         hooks.insert(
             "WorktreeCreate".to_string(),
-            json!([{"hooks": [{"type": "command", "command": "beacon-hook.exe"}]}]),
+            json!([{"hooks": [{"type": "command", "command": HELPER_FILE_NAME}]}]),
         );
         assert_eq!(
             registration_problems(&settings, HELPER),
