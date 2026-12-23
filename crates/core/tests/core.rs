@@ -31,6 +31,20 @@ impl SessionLister for PanickingLister {
     }
 }
 
+#[cfg(windows)]
+fn open_pipe(name: &str) -> std::fs::File {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(name)
+        .unwrap()
+}
+
+#[cfg(unix)]
+fn open_pipe(name: &str) -> std::os::unix::net::UnixStream {
+    std::os::unix::net::UnixStream::connect(name).unwrap()
+}
+
 struct TempHome(PathBuf);
 
 impl TempHome {
@@ -93,6 +107,7 @@ fn listed(session_id: &str, status: &str) -> ListedSession {
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn reconciliation_at_start_registers_listed_sessions_as_limited() {
     let home = TempHome::new();
@@ -131,8 +146,15 @@ fn the_endpoint_is_written_at_start_and_removed_at_shutdown() {
     let core = start(&home, Ok(Vec::new())).unwrap();
     let endpoint = beacon_protocol::Endpoint::read(&home.0).unwrap();
     assert_eq!(&endpoint, core.endpoint());
-    assert!(endpoint.pipe_name.starts_with(r"\\.\pipe\beacon-"));
-    assert_eq!(endpoint.pipe_name.len(), r"\\.\pipe\beacon-".len() + 16);
+    if cfg!(windows) {
+        assert!(endpoint.pipe_name.starts_with(r"\\.\pipe\beacon-"));
+        assert_eq!(endpoint.pipe_name.len(), r"\\.\pipe\beacon-".len() + 16);
+    } else {
+        let socket = std::path::Path::new(&endpoint.pipe_name);
+        let name = socket.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with("beacon-") && name.ends_with(".sock"));
+        assert_eq!(name.len(), "beacon-.sock".len() + 16);
+    }
     core.shutdown().unwrap();
     assert!(!home.0.join("endpoint").exists());
     assert!(home.0.join("state.json").exists());
@@ -317,11 +339,7 @@ fn malformed_control_lines_get_an_error_reply() {
     let home = TempHome::new();
     let core = start(&home, Ok(Vec::new())).unwrap();
     let endpoint = beacon_protocol::Endpoint::read(&home.0).unwrap();
-    let mut pipe = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&endpoint.pipe_name)
-        .unwrap();
+    let mut pipe = open_pipe(&endpoint.pipe_name);
     pipe.write_all(
         &beacon_protocol::encode_preamble(beacon_protocol::Channel::Control, &endpoint.token)
             .unwrap(),
@@ -345,11 +363,7 @@ fn a_plan_written_to_the_transcript_after_the_request_reaches_the_snapshot() {
     let transcript = home.0.join("plan-session.jsonl");
     std::fs::write(&transcript, "{\"type\":\"user\"}\n").unwrap();
     let endpoint = beacon_protocol::Endpoint::read(&home.0).unwrap();
-    let mut helper = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&endpoint.pipe_name)
-        .unwrap();
+    let mut helper = open_pipe(&endpoint.pipe_name);
     let request = beacon_protocol::HookRequest {
         meta: json!({"v": 1, "event": "PermissionRequest", "env": {}})
             .to_string()
@@ -540,6 +554,7 @@ fn transcript_usage_is_read_for_sessions_loaded_at_start() {
     core.shutdown().unwrap();
 }
 
+#[cfg(windows)]
 #[test]
 fn a_limited_session_adopts_its_transcript_and_takes_its_title() {
     let home = TempHome::new();
@@ -711,11 +726,7 @@ fn a_connection_with_a_bad_token_is_closed() {
     let home = TempHome::new();
     let core = start(&home, Ok(Vec::new())).unwrap();
     let endpoint = beacon_protocol::Endpoint::read(&home.0).unwrap();
-    let mut pipe = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(&endpoint.pipe_name)
-        .unwrap();
+    let mut pipe = open_pipe(&endpoint.pipe_name);
     let wrong = "f".repeat(64);
     pipe.write_all(
         &beacon_protocol::encode_preamble(beacon_protocol::Channel::Control, &wrong).unwrap(),

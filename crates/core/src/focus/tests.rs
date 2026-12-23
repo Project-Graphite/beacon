@@ -96,6 +96,7 @@ fn vscode_with_one_window_resolves_to_it() {
     );
 }
 
+#[cfg(windows)]
 #[test]
 fn vscode_window_is_chosen_by_cwd_leaf_then_project() {
     let windows = [

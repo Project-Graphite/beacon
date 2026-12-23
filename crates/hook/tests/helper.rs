@@ -8,6 +8,7 @@ use std::path::PathBuf;
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 
 const INSTRUCTIONS_LOADED: &[u8] =
@@ -535,8 +536,13 @@ fn a_reconnecting_stop_waiter_exits_when_its_claude_process_is_gone() {
     for (event, payload) in [("UserPromptSubmit", USER_PROMPT_SUBMIT), ("Stop", STOP)] {
         assert!(run_helper(&home, event, payload).stdout.is_empty());
     }
-    let mut claude = Command::new("ping")
-        .args(["-n", "60", "127.0.0.1"])
+    let (program, arguments): (&str, &[&str]) = if cfg!(windows) {
+        ("ping", &["-n", "60", "127.0.0.1"])
+    } else {
+        ("sleep", &["60"])
+    };
+    let mut claude = Command::new(program)
+        .args(arguments)
         .stdout(Stdio::null())
         .spawn()
         .unwrap();
@@ -577,6 +583,22 @@ fn without_a_core_a_stop_waiter_exits_at_once() {
     assert!(seconds_until_exit(&home, "StopWaiter", STOP) < 1.0);
 }
 
+#[cfg(unix)]
+fn silent_pipe_server(home: &TempHome) -> std::os::unix::net::UnixListener {
+    let socket = home.0.join("silent.sock");
+    std::fs::write(
+        home.0.join("endpoint"),
+        beacon_protocol::Endpoint {
+            pipe_name: socket.to_str().unwrap().to_string(),
+            token: "ab".repeat(32),
+        }
+        .to_file_text(),
+    )
+    .unwrap();
+    std::os::unix::net::UnixListener::bind(socket).unwrap()
+}
+
+#[cfg(windows)]
 fn silent_pipe_server(home: &TempHome) -> (tokio::runtime::Runtime, NamedPipeServer) {
     let pipe_name = format!(
         r"\\.\pipe\beacon-silent-{}",
@@ -615,7 +637,7 @@ fn seconds_until_exit(home: &TempHome, event: &str, payload: &[u8]) -> f64 {
 #[test]
 fn a_core_that_never_reads_cannot_hold_the_helper() {
     let home = TempHome::new();
-    let (_runtime, _server) = silent_pipe_server(&home);
+    let _server = silent_pipe_server(&home);
     let unsendable = vec![b' '; 4 * 1024 * 1024];
     let seconds = seconds_until_exit(&home, "PreToolUse", &unsendable);
     assert!((1.9..2.5).contains(&seconds), "{seconds} s");
@@ -624,7 +646,7 @@ fn a_core_that_never_reads_cannot_hold_the_helper() {
 #[test]
 fn a_core_that_never_replies_to_stop_releases_the_helper_after_a_second() {
     let home = TempHome::new();
-    let (_runtime, _server) = silent_pipe_server(&home);
+    let _server = silent_pipe_server(&home);
     let seconds = seconds_until_exit(&home, "Stop", STOP);
     assert!((0.95..1.5).contains(&seconds), "{seconds} s");
 }
@@ -632,7 +654,7 @@ fn a_core_that_never_replies_to_stop_releases_the_helper_after_a_second() {
 #[test]
 fn a_core_that_never_replies_to_an_mcp_form_releases_the_helper_after_a_second() {
     let home = TempHome::new();
-    let (_runtime, _server) = silent_pipe_server(&home);
+    let _server = silent_pipe_server(&home);
     let seconds = seconds_until_exit(&home, "Elicitation", b"{}");
     assert!((0.95..1.5).contains(&seconds), "{seconds} s");
 }
@@ -669,7 +691,7 @@ fn timing_of_non_waiting_events() {
 fn with_marker(home: &TempHome) {
     let stand_in = std::path::Path::new(env!("CARGO_BIN_EXE_beacon-hook"))
         .with_file_name("examples")
-        .join("stand_in_app.exe");
+        .join(format!("stand_in_app{}", std::env::consts::EXE_SUFFIX));
     assert!(stand_in.is_file(), "missing {}", stand_in.display());
     std::fs::write(
         home.0.join("autostart"),

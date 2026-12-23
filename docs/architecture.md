@@ -63,3 +63,21 @@ Beacon stores everything in the Beacon home folder and in the connected apps' ow
 ## Frontend and host
 
 The panel talks to the host through Tauri commands and an event feed; it holds no state that the host cannot rebuild. The overlay (edge tab, pill and tray icon) is rendered natively by the host, not by the WebView.
+
+## Linux
+
+The crates keep the same public functions on Linux. The platform code is in each crate's `platform/unix.rs`.
+
+| Subject | Linux behaviour |
+| :--- | :--- |
+| Helper and command line | `beacon-hook` and `beacon` |
+| Beacon home | `BEACON_HOME`, else `$XDG_DATA_HOME/beacon`, else `~/.local/share/beacon`; the core sets it to mode `0700` |
+| Transport | A Unix domain socket, `beacon-<random>.sock`, mode `0600`, in `$XDG_RUNTIME_DIR`, or in `run/` under the Beacon home (mode `0700`) when that is unset. The whole path must fit in the socket address limit of 107 bytes |
+| Peer check | The core drops a connection from another user (`SO_PEERCRED`), which also gives the client's process identifier |
+| Single instance | A file lock on `core.lock` in the Beacon home |
+| Processes | Read from `/proc`; a zombie counts as ended; `pidfd_open` reports an exit |
+| Managed Claude Code settings | `/etc/claude-code` |
+| Codex and Antigravity hooks | The quoted helper path and the event, run by the agent's shell |
+| Windows and focus | No windows are listed, so a jump reports no window and no session counts as in view |
+| Idle time and screen lock | Always zero and unlocked |
+| Clipboard | `wl-copy` or `xclip`, else an error |

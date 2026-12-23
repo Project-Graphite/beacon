@@ -369,7 +369,7 @@ fn is_derived_name(listed: &str, project: &str) -> bool {
 }
 
 pub fn surface_from_image(image_path: &str) -> Option<(&'static str, Option<&'static str>)> {
-    let lowered = image_path.to_lowercase();
+    let lowered = image_path.to_lowercase().replace('/', "\\");
     IMAGE_SURFACES
         .iter()
         .find(|(marker, ..)| lowered.contains(marker))
@@ -470,6 +470,7 @@ mod tests {
     use super::*;
     use serde_json::json;
 
+    #[cfg(windows)]
     #[test]
     fn activity_lines_describe_the_tool() {
         let cwd = Some(r"C:\work");
@@ -694,6 +695,7 @@ mod tests {
         assert!(long.ends_with("..."));
     }
 
+    #[cfg(windows)]
     #[test]
     fn project_prefers_the_project_dir() {
         let mut session = Session::new("s", 0);
@@ -703,6 +705,7 @@ mod tests {
         assert_eq!(session.project.as_deref(), Some("sub"));
     }
 
+    #[cfg(windows)]
     #[test]
     fn a_claude_transcript_names_its_account_and_other_providers_have_none() {
         let transcript = r"C:\Users\x\.claude-profiles\Personal\projects\p\s1.jsonl";

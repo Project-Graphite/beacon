@@ -1,4 +1,5 @@
 use crate::server::write_atomic;
+use beacon_protocol::USER_HOME_ENV;
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -64,10 +65,14 @@ fn name_of(config_dir: &Path) -> String {
 }
 
 fn dir_key(dir: &Path) -> String {
-    dir.to_string_lossy()
-        .replace('/', "\\")
-        .trim_end_matches('\\')
-        .to_lowercase()
+    let text = dir.to_string_lossy();
+    if cfg!(windows) {
+        text.replace('/', "\\")
+            .trim_end_matches('\\')
+            .to_lowercase()
+    } else {
+        text.trim_end_matches('/').to_string()
+    }
 }
 
 fn same_dir(left: &Path, right: &Path) -> bool {
@@ -120,7 +125,7 @@ pub fn detect(
 
 pub fn list(home: &Path) -> Vec<Account> {
     detect(
-        std::env::var_os("USERPROFILE")
+        std::env::var_os(USER_HOME_ENV)
             .map(PathBuf::from)
             .as_deref(),
         std::env::var_os("CLAUDE_CONFIG_DIR")
@@ -294,6 +299,7 @@ mod tests {
         assert_eq!(detect(None, None, &[]), []);
     }
 
+    #[cfg(windows)]
     #[test]
     fn the_environment_folder_and_custom_folders_join_once_without_duplicates() {
         let temp = TempDir::new("join");
@@ -330,6 +336,24 @@ mod tests {
         assert!(unknown.contains("known accounts: Default, shared, shared"));
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn a_unix_transcript_path_names_its_account_and_folder_case_matters() {
+        assert_eq!(
+            name_from_transcript("/home/x/.claude-profiles/Personal/projects/-work/abc.jsonl"),
+            Some("Personal".to_string())
+        );
+        assert!(!same_dir(
+            Path::new("/home/x/.claude"),
+            Path::new("/home/x/.Claude")
+        ));
+        assert!(same_dir(
+            Path::new("/home/x/.claude/"),
+            Path::new("/home/x/.claude")
+        ));
+    }
+
+    #[cfg(windows)]
     #[test]
     fn the_account_of_a_transcript_comes_from_the_projects_folder_it_lives_under() {
         let name = |path: &str| name_from_transcript(path);

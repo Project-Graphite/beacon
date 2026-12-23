@@ -2,20 +2,39 @@ use crate::doctor::{Check, Level};
 use crate::settings::{self, Created, HELPER_FILE_NAME, TextFormat};
 use crate::{Context, diff};
 use beacon_core::{home_dir, now_ms, utc_timestamp};
+use beacon_protocol::USER_HOME_ENV;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::fmt::Write as _;
 use std::io::{self, Write as _};
+#[cfg(unix)]
+use std::os::unix::fs::MetadataExt as _;
+#[cfg(windows)]
 use std::os::windows::fs::MetadataExt as _;
+#[cfg(windows)]
 use std::os::windows::io::AsRawHandle as _;
 use std::path::{Path, PathBuf};
+#[cfg(windows)]
 use windows_sys::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_REPARSE_POINT, GetFileInformationByHandle,
 };
 
-const MANAGED_DIR: &str = r"C:\Program Files\ClaudeCode";
+const MANAGED_DIR: &str = if cfg!(windows) {
+    r"C:\Program Files\ClaudeCode"
+} else {
+    "/etc/claude-code"
+};
+const CLI_FILE_NAME: &str = if cfg!(windows) {
+    "beacon.exe"
+} else {
+    "beacon"
+};
 const MAX_BACKUPS_PER_KIND: usize = 10;
-pub const REGISTRY_NOTICE: &str = "the registry-delivered managed policy is not checked; if it sets allowManagedHooksOnly, Beacon cannot work";
+pub const REGISTRY_NOTICE: &str = if cfg!(windows) {
+    "the registry-delivered managed policy is not checked; if it sets allowManagedHooksOnly, Beacon cannot work"
+} else {
+    "the server-delivered managed policy is not checked; if it sets allowManagedHooksOnly, Beacon cannot work"
+};
 
 pub struct Paths {
     pub settings: PathBuf,
@@ -32,17 +51,16 @@ impl Paths {
                 from_env("CLAUDE_CONFIG_DIR").map(|dir| PathBuf::from(dir).join("settings.json"))
             })
             .or_else(|| {
-                from_env("USERPROFILE")
+                from_env(USER_HOME_ENV)
                     .map(|profile| PathBuf::from(profile).join(".claude").join("settings.json"))
             })
             .ok_or("cannot locate the Claude Code settings: pass --settings <path>")?;
         Ok(Paths {
             settings: std::path::absolute(&settings)
                 .context(format_args!("cannot resolve {}", settings.display()))?,
-            home: home_dir()
-                .ok_or("cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA")?,
+            home: home_dir().ok_or(crate::NO_BEACON_HOME)?,
             helper_source: std::env::current_exe()
-                .context("cannot locate the running beacon.exe")?
+                .context(format_args!("cannot locate the running {CLI_FILE_NAME}"))?
                 .with_file_name(HELPER_FILE_NAME),
             managed_dir: PathBuf::from(MANAGED_DIR),
         })
@@ -79,7 +97,7 @@ struct InstallRecord {
 pub fn install(paths: &Paths, apply: bool) -> Result<String, String> {
     if !paths.helper_source.is_file() {
         return Err(format!(
-            "the helper was not found next to beacon.exe: {}",
+            "the helper was not found next to {CLI_FILE_NAME}: {}",
             paths.helper_source.display()
         ));
     }
@@ -448,9 +466,29 @@ pub(crate) fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), String> {
     let mut staged = path.as_os_str().to_owned();
     staged.push(".beacon.tmp");
     write_synced(Path::new(&staged), bytes)?;
+    #[cfg(unix)]
+    if let Ok(metadata) = std::fs::metadata(path) {
+        std::fs::set_permissions(&staged, metadata.permissions()).context(format_args!(
+            "cannot keep the permissions of {}",
+            path.display()
+        ))?;
+    }
     std::fs::rename(&staged, path).context(format_args!("cannot replace {}", path.display()))
 }
 
+#[cfg(unix)]
+fn is_linked(path: &Path) -> bool {
+    std::fs::symlink_metadata(path)
+        .is_ok_and(|metadata| metadata.is_symlink() || metadata.nlink() > 1)
+}
+
+#[cfg(unix)]
+fn file_identity(path: &Path) -> Option<(u64, u64)> {
+    let metadata = std::fs::metadata(path).ok()?;
+    Some((metadata.dev(), metadata.ino()))
+}
+
+#[cfg(windows)]
 fn is_linked(path: &Path) -> bool {
     if std::fs::symlink_metadata(path)
         .is_ok_and(|metadata| metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
@@ -466,6 +504,7 @@ fn is_linked(path: &Path) -> bool {
     }
 }
 
+#[cfg(windows)]
 fn file_identity(path: &Path) -> Option<(u32, u64)> {
     let file = std::fs::File::open(path).ok()?;
     let mut info: BY_HANDLE_FILE_INFORMATION = unsafe { std::mem::zeroed() };
@@ -546,10 +585,14 @@ pub(crate) fn remove_if_present(path: &Path) -> Result<(), String> {
 }
 
 fn same_path(recorded: &Path, settings: &Path) -> bool {
-    std::path::absolute(recorded)
-        .unwrap_or_else(|_| recorded.to_path_buf())
-        .as_os_str()
-        .eq_ignore_ascii_case(settings.as_os_str())
+    let recorded = std::path::absolute(recorded).unwrap_or_else(|_| recorded.to_path_buf());
+    if cfg!(windows) {
+        recorded
+            .as_os_str()
+            .eq_ignore_ascii_case(settings.as_os_str())
+    } else {
+        recorded.as_os_str() == settings.as_os_str()
+    }
 }
 
 pub(crate) fn unused_backup(directory: &Path, kind: &str) -> PathBuf {

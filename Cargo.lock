@@ -247,6 +247,7 @@ version = "0.2.3"
 dependencies = [
  "beacon-core",
  "beacon-protocol",
+ "libc",
  "serde",
  "serde_json",
  "tokio",
@@ -258,6 +259,7 @@ name = "beacon-core"
 version = "0.2.3"
 dependencies = [
  "beacon-protocol",
+ "libc",
  "serde",
  "serde_json",
  "tokio",
