@@ -1,9 +1,16 @@
 use super::*;
-use crate::test_support::{TempDir, built_helper, test_paths};
+#[cfg(windows)]
+use crate::test_support::built_helper;
+use crate::test_support::{TempDir, test_paths};
+#[cfg(windows)]
 use beacon_protocol::{Endpoint, HOME_ENV};
+#[cfg(windows)]
 use std::io::Write;
+#[cfg(windows)]
 use std::process::{Child, Command, Stdio};
+#[cfg(windows)]
 use std::time::Duration;
+#[cfg(windows)]
 use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 
 const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/settings");
@@ -22,6 +29,16 @@ const VALID: [&str; 12] = [
     "non-ascii",
 ];
 
+fn on_this_platform(fixture: Vec<u8>) -> Vec<u8> {
+    if cfg!(windows) {
+        return fixture;
+    }
+    String::from_utf8_lossy(&fixture)
+        .replace("beacon-hook.exe", HELPER_FILE_NAME)
+        .replace("BEACON-HOOK.EXE", "BEACON-HOOK")
+        .into_bytes()
+}
+
 struct Case {
     _root: TempDir,
     paths: Paths,
@@ -34,7 +51,9 @@ fn case(name: &str) -> Case {
     std::fs::create_dir_all(helper_source.parent().unwrap()).unwrap();
     std::fs::write(&helper_source, b"stand-in helper").unwrap();
     let paths = test_paths(&root, helper_source);
-    let input = std::fs::read(format!("{FIXTURES}/{name}.json")).ok();
+    let input = std::fs::read(format!("{FIXTURES}/{name}.json"))
+        .ok()
+        .map(on_this_platform);
     if let Some(bytes) = &input {
         std::fs::create_dir_all(paths.settings.parent().unwrap()).unwrap();
         std::fs::write(&paths.settings, bytes).unwrap();
@@ -525,7 +544,11 @@ fn install_removes_the_handler_of_an_event_beacon_no_longer_registers() {
         serde_json::json!([{"hooks": [settings::beacon_handler(
             "PermissionDenied",
             settings::Shape::Async,
-            r"C:\Old\Beacon\bin\beacon-hook.exe"
+            if cfg!(windows) {
+                r"C:\Old\Beacon\bin\beacon-hook.exe"
+            } else {
+                "/old/beacon/bin/beacon-hook"
+            }
         )]}]),
     );
     std::fs::write(&case.paths.settings, format.write(&settings)).unwrap();
@@ -666,6 +689,7 @@ fn install_and_uninstall_keep_a_hardlinked_settings_file_linked() {
     assert_eq!(case.settings(), case.input);
 }
 
+#[cfg(windows)]
 #[test]
 fn a_record_spelling_the_same_settings_file_differently_is_matched_by_install_and_uninstall() {
     for spelling in [
@@ -700,6 +724,7 @@ fn a_record_spelling_the_same_settings_file_differently_is_matched_by_install_an
     }
 }
 
+#[cfg(windows)]
 #[test]
 fn a_relative_settings_path_is_resolved_to_an_absolute_one() {
     assert_eq!(
@@ -720,10 +745,11 @@ fn a_missing_helper_source_is_an_error() {
     assert!(
         install(&case.paths, false)
             .unwrap_err()
-            .starts_with("the helper was not found next to beacon.exe")
+            .starts_with(&format!("the helper was not found next to {CLI_FILE_NAME}"))
     );
 }
 
+#[cfg(windows)]
 fn silent_pipe_server(
     home: &Path,
     instances: usize,
@@ -758,6 +784,7 @@ fn silent_pipe_server(
     (runtime, servers)
 }
 
+#[cfg(windows)]
 fn pending_helper(paths: &Paths) -> Child {
     let mut helper = Command::new(paths.helper())
         .arg("PermissionRequest")
@@ -776,6 +803,7 @@ fn pending_helper(paths: &Paths) -> Child {
     helper
 }
 
+#[cfg(windows)]
 fn retired_helpers(paths: &Paths) -> Vec<String> {
     std::fs::read_dir(paths.bin())
         .unwrap()
@@ -784,6 +812,7 @@ fn retired_helpers(paths: &Paths) -> Vec<String> {
         .collect()
 }
 
+#[cfg(windows)]
 #[test]
 fn a_pending_helper_blocks_neither_reinstall_nor_uninstall() {
     let mut case = case("realistic");

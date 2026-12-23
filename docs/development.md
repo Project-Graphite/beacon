@@ -60,6 +60,17 @@ npm --prefix app test
 
 Tests live beside the code (`#[cfg(test)]` modules and `*.test.ts` files) and in `crates/core/tests`, `crates/cli/tests` and `crates/hook/tests`.
 
+## Linux
+
+`beacon-protocol`, `beacon-core`, `beacon-cli` and `beacon-hook` also build and run on Linux, for programs that embed them; the panel in `app/` is Windows only. Build and test them there with the crates named, so that `beacon-app` is left out:
+
+```sh
+cargo test -p beacon-protocol -p beacon-core -p beacon-cli -p beacon-hook
+cargo clippy -p beacon-protocol -p beacon-core -p beacon-cli -p beacon-hook --all-targets -- -D warnings
+```
+
+Tests whose data or behaviour is specific to Windows are marked `#[cfg(windows)]`. CI runs on Windows only.
+
 ## Continuous integration
 
 The `Quality` workflow runs on every pull request and on pushes to `main`, on `windows-2025`, with Rust 1.100 and Node 24. It runs, in order:

@@ -7,7 +7,7 @@ use crate::focus::{self, Lookout};
 use crate::history::History;
 use crate::lister::SessionLister;
 use crate::log::{Logger, now_ms};
-use crate::platform::{self, InstanceLock, PIPE_PREFIX, PipeSecurity};
+use crate::platform::{self, InstanceLock, PipeListener, PipeStream};
 use crate::usage::{TranscriptReader, find_plan, find_transcript};
 use beacon_protocol::{
     Channel, ENDPOINT_FILE, Endpoint, HookReply, MAX_FRAME_LEN, TOKEN_LEN, channel_for, frame_len,
@@ -16,19 +16,16 @@ use beacon_protocol::{
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::io::{self, Write};
-use std::os::windows::io::AsRawHandle;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, SystemTime};
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader};
-use tokio::net::windows::named_pipe::{NamedPipeServer, ServerOptions};
 use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::{JoinError, JoinSet, spawn_blocking};
 use tokio::time::{Instant, sleep, sleep_until, timeout};
 
-const LISTENERS: usize = 2;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const PERSIST_DEBOUNCE: Duration = Duration::from_secs(2);
@@ -112,8 +109,6 @@ struct Shared {
     engine: RefCell<Engine>,
     home: PathBuf,
     token: [u8; TOKEN_LEN],
-    pipe_name: String,
-    security: PipeSecurity,
     shutdown: Arc<watch::Sender<bool>>,
     prober: Option<Box<dyn UsageProber>>,
     subscribers: Cell<usize>,
@@ -121,7 +116,7 @@ struct Shared {
 
 struct Started {
     shared: Rc<Shared>,
-    listeners: Vec<NamedPipeServer>,
+    listeners: Vec<PipeListener>,
     exits: mpsc::UnboundedReceiver<ProcessExit>,
     endpoint: Endpoint,
     _lock: InstanceLock,
@@ -235,14 +230,12 @@ fn start(
         Err(error) if error.kind() == io::ErrorKind::NotFound => (Vec::new(), None),
         Err(error) => return Err(error),
     };
+    let (pipe_name, listeners) =
+        PipeListener::bind(&options.home, &hex(&platform::random_bytes::<8>()?))?;
     let endpoint = Endpoint {
-        pipe_name: format!("{PIPE_PREFIX}{}", hex(&platform::random_bytes::<8>()?)),
+        pipe_name,
         token: hex(&platform::random_bytes::<32>()?),
     };
-    let security = PipeSecurity::current_user_only()?;
-    let listeners = (0..LISTENERS)
-        .map(|index| create_instance(&security, &endpoint.pipe_name, index == 0))
-        .collect::<io::Result<Vec<_>>>()?;
     write_atomic(
         &options.home.join(ENDPOINT_FILE),
         endpoint.to_file_text().as_bytes(),
@@ -269,8 +262,6 @@ fn start(
             engine: RefCell::new(engine),
             home: options.home.clone(),
             token,
-            pipe_name: endpoint.pipe_name.clone(),
-            security,
             shutdown,
             prober,
             subscribers: Cell::new(0),
@@ -280,18 +271,6 @@ fn start(
         endpoint,
         _lock: lock,
     })
-}
-
-fn create_instance(
-    security: &PipeSecurity,
-    pipe_name: &str,
-    first: bool,
-) -> io::Result<NamedPipeServer> {
-    let mut options = ServerOptions::new();
-    options
-        .first_pipe_instance(first)
-        .reject_remote_clients(true);
-    unsafe { options.create_with_security_attributes_raw(pipe_name, security.attributes()) }
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -313,19 +292,19 @@ fn write_replacing(path: &Path, bytes: &[u8], durable: bool) -> io::Result<()> {
     std::fs::rename(&temporary, path)
 }
 
-async fn listen(shared: Rc<Shared>, mut server: NamedPipeServer) -> io::Result<()> {
+async fn listen(shared: Rc<Shared>, mut listener: PipeListener) -> io::Result<()> {
     loop {
-        let connected = server.connect().await;
-        let next = create_instance(&shared.security, &shared.pipe_name, false)?;
-        let client = std::mem::replace(&mut server, next);
-        if let Err(error) = connected {
-            shared
-                .engine
-                .borrow()
-                .log
-                .debug(format_args!("pipe connect failed: {error}"));
-            continue;
-        }
+        let client = match listener.accept().await? {
+            Ok(client) => client,
+            Err(error) => {
+                shared
+                    .engine
+                    .borrow()
+                    .log
+                    .debug(format_args!("pipe connect failed: {error}"));
+                continue;
+            }
+        };
         let connection = shared.clone();
         let served = tokio::task::spawn_local(async move {
             if let Err(error) = serve(&connection, client).await {
@@ -355,7 +334,7 @@ fn log_panic(shared: &Shared, error: &JoinError) {
         .error(format_args!("a task panicked and was dropped: {error}"));
 }
 
-async fn serve(shared: &Shared, mut pipe: NamedPipeServer) -> io::Result<()> {
+async fn serve(shared: &Shared, mut pipe: PipeStream) -> io::Result<()> {
     let channel = timeout(REQUEST_TIMEOUT, read_preamble(shared, &mut pipe))
         .await
         .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "no preamble"))??;
@@ -365,7 +344,7 @@ async fn serve(shared: &Shared, mut pipe: NamedPipeServer) -> io::Result<()> {
     }
 }
 
-async fn read_preamble(shared: &Shared, pipe: &mut NamedPipeServer) -> io::Result<Channel> {
+async fn read_preamble(shared: &Shared, pipe: &mut PipeStream) -> io::Result<Channel> {
     let mut magic = [0u8; 4];
     pipe.read_exact(&mut magic).await?;
     let channel = channel_for(magic)?;
@@ -390,7 +369,7 @@ async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Result<Vec<u8>>
     Ok(bytes)
 }
 
-async fn serve_hook(shared: &Shared, mut pipe: NamedPipeServer) -> io::Result<()> {
+async fn serve_hook(shared: &Shared, mut pipe: PipeStream) -> io::Result<()> {
     let (meta, payload) = timeout(REQUEST_TIMEOUT, async {
         Ok::<_, io::Error>((read_frame(&mut pipe).await?, read_frame(&mut pipe).await?))
     })
@@ -426,7 +405,7 @@ async fn serve_hook(shared: &Shared, mut pipe: NamedPipeServer) -> io::Result<()
 }
 
 async fn reply_when_ready(
-    pipe: &mut NamedPipeServer,
+    pipe: &mut PipeStream,
     ready: oneshot::Receiver<HookReply>,
 ) -> io::Result<bool> {
     let mut probe = [0u8; 1];
@@ -441,7 +420,7 @@ async fn reply_when_ready(
     }
 }
 
-async fn send_reply(pipe: &mut NamedPipeServer, reply: HookReply) -> io::Result<()> {
+async fn send_reply(pipe: &mut PipeStream, reply: HookReply) -> io::Result<()> {
     pipe.write_all(&reply.encode()?).await?;
     let mut probe = [0u8; 1];
     let _ = timeout(CLOSE_TIMEOUT, pipe.read(&mut probe)).await;
@@ -467,8 +446,8 @@ fn inside_session_refusal(
     }
 }
 
-async fn serve_control(shared: &Shared, pipe: NamedPipeServer) -> io::Result<()> {
-    let client_pid = platform::pipe_client_pid(pipe.as_raw_handle());
+async fn serve_control(shared: &Shared, pipe: PipeStream) -> io::Result<()> {
+    let client_pid = platform::pipe_client_pid(&pipe);
     let (reader, mut writer) = tokio::io::split(pipe);
     let mut reader = BufReader::new(reader);
     while let Some(line) = read_line(&mut reader).await? {

@@ -9,7 +9,6 @@ use crate::state::PermissionKind;
 use beacon_protocol::{Channel, Endpoint, encode_preamble};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
-use std::fs::File;
 use std::io::{self, BufRead, BufReader, Write};
 use std::path::Path;
 use std::time::Duration;
@@ -225,7 +224,7 @@ pub struct ResolvedDecision {
 }
 
 pub struct ControlClient {
-    pipe: BufReader<File>,
+    pipe: BufReader<platform::Pipe>,
 }
 
 impl ControlClient {
