@@ -8,6 +8,21 @@
   <img src=".images/beacon-demo.webp" width="800" alt="The Beacon panel beside its overlay pill listing six sessions, as a pointer allows a permission request, answers a question and sends a finished session a prompt that wakes it.">
 </p>
 
+Run a few coding agents at once and sooner or later one of them has been waiting ten minutes for a yes. Beacon
+keeps a small pill on the screen that says who is waiting, with a panel behind it where you can answer Claude
+Code.
+
+<p align="center">
+  <img src=".images/faces.png" width="800" alt="Six square faces, one for each state: working, needs you, finished, idle, gone quiet and error">
+</p>
+
+In the panel, each session has a face that shows what it is doing. I look at that list all day and wanted it to
+look back.
+
+The first version had a whole browser inside it, just for the pill. This one draws the pill itself and uses
+4 MB for it. The story is on [project-graphite.com/beacon](https://project-graphite.com/beacon). The sessions
+in the pictures are made up.
+
 ## What it does
 
 - Lists every running session with its state, progress and current step.
