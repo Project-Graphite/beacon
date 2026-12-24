@@ -13,7 +13,7 @@ A notification is raised when a session enters one of these states while it is a
 | Body | The request or the latest activity, at most 120 characters. |
 | Snooze | A snoozed session raises no notification. |
 | Time on screen | A permission request with buttons stays until it is answered, here or anywhere else, or closed. Any other notification goes away by itself, and later the longer its text is. |
-| Do Not Disturb | Notifications wait while Windows' Do Not Disturb is on, during a presentation and while the PC is locked. |
+| Waiting | Notifications wait during a presentation, while the PC is locked and while its screen is off. They show while Windows' Do Not Disturb is on. |
 
 ## Buttons
 
