@@ -96,6 +96,8 @@ Stored in `ui.json`. A value of the wrong type or outside its allowed set is rep
 | `quit_when_idle_minutes` | Close when unused for | `0` (Never), `5`, `15`, `60` | `15` |
 | `hotkey` | Shortcut | key combination | `Ctrl+Alt+Space` |
 
+Where notifications show, how long they stay and whether they cover full-screen games is shared with the other Graphite apps, in `%LOCALAPPDATA%\Graphite\notifications.json`. See [Notifications](features/notifications.md#settings).
+
 `quit_when_idle_minutes` applies when a session launched the app: Beacon quits after that long without a live session.
 
 The **Login** start mode writes the `Beacon` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The settings that change the start mode apply only to an installed copy, not to a build run from a `target` folder.

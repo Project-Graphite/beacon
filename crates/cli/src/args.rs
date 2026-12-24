@@ -39,8 +39,8 @@ error, and ended is a closed session. Without --timeout it waits indefinitely.
 Wait exit codes: 0 the state was reached, 1 an error such as no running core or
 no matching session, 2 the timeout passed, 3 the session ended before it reached
 the state, 4 the turn stopped with an API error while waiting for done.
-Notify shows a Beacon toast through the running Beacon app and fails when no app
-is running. It respects the app's toast setting.
+Notify shows a notification through the running Beacon app and fails when no app
+is running. It respects the app's Notifications setting.
 
 Track reads one JSON object from standard input. Include a string session_id and
 optionally cwd and model. Choose a lowercase agent ID such as my-agent.

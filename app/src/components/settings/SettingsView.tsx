@@ -5,12 +5,14 @@ import {
   cachedAppInfo,
   cachedOverlay,
   findUpdate,
+  getCards,
   getOverlay,
   onSettingsChanged,
   openLogsFolder,
   openUpdate,
   previewAttention,
   quitApp,
+  setCards,
   setConfig,
   setDisplay,
   setDisplayAvoided,
@@ -18,6 +20,7 @@ import {
   setOverlayPosition,
   setStyle,
   type AppInfo,
+  type Cards,
   type LiveConfig,
   type Overlay,
   type BuiltInProvider,
@@ -30,6 +33,8 @@ import {
   attentionSummary,
   avoidedLabel,
   behaviourSummary,
+  CARD_CHOICES,
+  CARD_RANGE,
   CLEAR_CHOICES,
   displayLabel,
   labelOf,
@@ -74,6 +79,7 @@ interface SettingsViewProps {
 export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: SettingsViewProps) {
   const [info, setInfo] = useState<AppInfo | null>(cachedAppInfo);
   const [overlay, setOverlay] = useState<Overlay | null>(cachedOverlay);
+  const [cards, setCardsShown] = useState<Cards | null>(null);
   const [stallText, setStallText] = useState<string | null>(null);
   const [update, setUpdate] = useState<string | null>();
   const [checking, setChecking] = useState(false);
@@ -90,10 +96,14 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
 
   const change = (part: SettingsPart, update: Partial<UiSettings>) => attempt(part, onChangeUi(update));
   const changeOverlay = (work: Promise<void>) => attempt('overlay', work.then(getOverlay), setOverlay);
+  const changeCards = (update: Partial<Cards>) => attempt('attention', setCards(update), setCardsShown);
   const section = (part: SettingsPart) => ({ open: openParts.includes(part), onToggle: () => onToggle(part), error: errors[part] });
 
   useEffect(() => {
-    const reload = () => attempt('overlay', getOverlay(), setOverlay);
+    const reload = () => {
+      attempt('overlay', getOverlay(), setOverlay);
+      attempt('attention', getCards(), setCardsShown);
+    };
     attempt('about', appInfo(), setInfo);
     reload();
     const subscription = onSettingsChanged(reload);
@@ -284,7 +294,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Notifications" help="A Windows notification when a session needs you.">
+        <SettingsRow label="Notifications" help="A card on your screen when a session needs you. A permission request stays until you answer it.">
           {(field) => (
             <Switch
               field={field}
@@ -301,6 +311,39 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
               disabled={!ui.toasts_enabled}
               onChange={(toast_on_finished) => change('attention', { toast_on_finished })}
             />
+          )}
+        </SettingsRow>
+        <SettingsRow
+          label="Notifications show at"
+          help="Lattice, Duet and Slate show theirs in the same place. You can also drag a notification anywhere."
+          disabled={!cards}
+        >
+          {(field) => (
+            <Select
+              field={field}
+              choices={CARD_CHOICES}
+              text={cards ? labelOf(CARD_CHOICES, cards.place) : 'None'}
+              selected={(place) => place === cards?.place}
+              disabled={!cards}
+              onChoose={(place) => changeCards({ place })}
+            />
+          )}
+        </SettingsRow>
+        <SettingsRow label="They stay at least" help="Longer when there is more to read." disabled={!cards}>
+          {(field) => (
+            <Slider
+              field={field}
+              value={cards?.seconds ?? CARD_RANGE.min}
+              range={CARD_RANGE}
+              format={(seconds) => `${seconds} s`}
+              disabled={!cards}
+              onCommit={(seconds) => changeCards({ seconds })}
+            />
+          )}
+        </SettingsRow>
+        <SettingsRow label="Over full-screen games" help="Also show notifications over full-screen games and videos." disabled={!cards}>
+          {(field) => (
+            <Switch field={field} checked={cards?.games ?? false} disabled={!cards} onChange={(games) => changeCards({ games })} />
           )}
         </SettingsRow>
         <SettingsRow label="Sounds" help="Play a sound when a session needs you or finishes.">

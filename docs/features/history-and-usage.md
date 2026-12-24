@@ -22,7 +22,7 @@ Selecting the usage ring in the header, **Refresh** in **Settings > Accounts** o
 
 ## Usage warnings
 
-When a window reaches 80 percent of its limit, Beacon raises a warning ("Approaching the limit"); at 95 percent, a critical warning ("Almost at the limit"). Each crossing raises a toast, when notifications are on, and an entry in **Recent alerts**. The tray icon is tinted by the highest level.
+When a window reaches 80 percent of its limit, Beacon raises a warning ("Approaching the limit"); at 95 percent, a critical warning ("Almost at the limit"). Each crossing raises a notification, when notifications are on, and an entry in **Recent alerts**. The tray icon is tinted by the highest level.
 
 ## Accounts
 

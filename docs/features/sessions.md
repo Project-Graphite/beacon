@@ -52,7 +52,7 @@ A session is in view when its window is the foreground window, the screen is unl
 | Any other window that holds sessions | Every session in that window. |
 | The Beacon panel | The sessions that were in view before the panel took focus. |
 
-A session in view raises no alert: the overlay does not appear or pulse for it, and no sound, toast, peek or away alert is raised. The panel still lists it under **Needs you**, and the snapshot marks it `in_view`, which lets a connected app such as Duet hold its own notification. When the session leaves view while it still needs the user, its alerts are raised as usual.
+A session in view raises no alert: the overlay does not appear or pulse for it, and no sound, notification, peek or away alert is raised. The panel still lists it under **Needs you**, and the snapshot marks it `in_view`, which lets a connected app such as Duet hold its own notification. When the session leaves view while it still needs the user, its alerts are raised as usual.
 
 A session that finishes in view is acknowledged at once when it is the only session in view. Otherwise it stays finished, and alerts when it leaves view. A snoozed session is not marked `in_view`.
 

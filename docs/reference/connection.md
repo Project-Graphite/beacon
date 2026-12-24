@@ -69,7 +69,7 @@ A request is an object with its name in `op`.
 | `dismiss`, `undismiss` | `session_id` | Hides a session, or brings it back. |
 | `snooze` | `session_id` or `null` for all, `minutes` | Silences alerts. |
 | `unsnooze` | `session_id` or `null` for the global snooze | Ends a snooze. |
-| `notify` | `message`, optional `title` | Shows a Beacon toast. Fails when no app is following Beacon. |
+| `notify` | `message`, optional `title` | Shows a notification. Fails when no app is following Beacon. |
 
 The other requests (`reconcile`, `refresh_usage`, `set_config` and `shutdown`) are Beacon's own housekeeping. They can change without a new version, so do not use them.
 

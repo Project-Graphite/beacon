@@ -6,6 +6,7 @@ import { emit, listen } from './tauri-event';
 
 const settings = { ...ui };
 let away = { enabled: false, service: 'ntfy', url: '', has_token: false, idle_minutes: 5 };
+let cards = { place: 'top-end', seconds: 4, games: true };
 let alerts = [
   { t_ms: Date.now() - 4 * 60_000, kind: 'permission', session_id: snapshot.sessions[0].session_id, session: 'beacon', what: 'needs permission', detail: 'Bash: npm test' },
   { t_ms: Date.now() - 52 * 60_000, kind: 'usage', session_id: null, session: 'Claude usage', what: '5-hour usage at 82%', detail: 'Approaching the limit' },
@@ -40,6 +41,8 @@ const answers: Record<string, (args: Record<string, unknown>) => unknown> = {
   app_info: () => ({ version, home: 'C:\\Users\\you\\AppData\\Local\\Beacon' }),
   find_update: () => null,
   get_overlay: () => overlay,
+  get_cards: () => cards,
+  set_cards: ({ change }) => (cards = { ...cards, ...(change as Partial<typeof cards>) }),
   get_alerts: () => alerts,
   clear_alerts: () => {
     alerts = [];

@@ -39,6 +39,8 @@
     "allow-set-display",
     "allow-set-display-avoided",
     "allow-set-overlay-position",
+    "allow-get-cards",
+    "allow-set-cards",
     "allow-quit-app",
     "allow-get-away",
     "allow-set-away",

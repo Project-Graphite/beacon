@@ -113,6 +113,7 @@ pub struct Shell {
     tray: Tray,
     snapshot: Option<Snapshot>,
     toaster: Toaster,
+    asking: Vec<u64>,
     panel: Option<Panel>,
     panel_height: f64,
     unseen: Unseen,
@@ -173,6 +174,7 @@ impl Shell {
             tray,
             snapshot: None,
             toaster: Toaster::default(),
+            asking: Vec::new(),
             panel: None,
             panel_height: INITIAL_PANEL_HEIGHT,
             unseen: Unseen::default(),
@@ -790,6 +792,14 @@ impl Shell {
             platform::play_system_sound(sound.system_alias());
         }
         self.snapshot = snapshot;
+        let answered = self.asking.extract_if(.., |id| {
+            !self
+                .snapshot
+                .iter()
+                .flat_map(|snapshot| &snapshot.pending)
+                .any(|request| request.id == *id)
+        });
+        answered.for_each(toasts::dismiss_request);
         let gained = self.unseen.observe(self.snapshot.as_ref(), Instant::now());
         if self.mode().is_some() {
             self.unseen.clear();
@@ -827,13 +837,13 @@ impl Shell {
                 .as_ref()
                 .is_some_and(|snapshot| snapshot.pending.iter().any(|request| request.id == *id))
         });
-        toasts::show(&self.app, &toast.title, &toast.body, decision);
+        toasts::show(&toast.title, &toast.body, decision);
+        self.asking.extend(decision);
     }
 
     fn show_notice(&self, notice: &Notice) {
         if positions::ui_settings(&self.feed.home).toasts_enabled {
             toasts::show(
-                &self.app,
                 notice.title.as_deref().unwrap_or("Beacon"),
                 &notice.message,
                 None,
@@ -896,7 +906,7 @@ impl Shell {
         }
         if self.settings.toasts_enabled {
             for crossing in &crossings {
-                toasts::show(&self.app, &crossing.title(), crossing.body(), None);
+                toasts::show(&crossing.title(), crossing.body(), None);
             }
         }
         let t_ms = now_ms();

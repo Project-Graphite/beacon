@@ -7,7 +7,7 @@ Beacon is a Windows tray app and overlay that lists every running Claude Code, C
 - Lists sessions with their state, progress and current step, grouped by state.
 - Answers permission requests, questions and plan approvals for Claude Code sessions.
 - Sends a Claude Code session a prompt, queued for the end of its turn or as a wake-up.
-- Shows an overlay (an edge tab or a pill), a tray icon and toast notifications when a session needs attention.
+- Shows an overlay (an edge tab or a pill), a tray icon and notifications when a session needs attention.
 - Pushes alerts to a phone through ntfy or a webhook when the user is away.
 - Keeps a history of ended sessions, time and usage statistics, and Claude Code account usage.
 - Fails open: when Beacon is slow, stopped or crashed, the connected app continues as if Beacon were absent.
