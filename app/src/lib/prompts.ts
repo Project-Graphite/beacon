@@ -17,6 +17,8 @@ const PATH_LABELS: Record<PromptPath, string> = {
   copy_and_jump: "Copies the text and jumps to the session's window. Paste it there.",
 };
 
+const TYPED_LABEL = 'Sends now, as a message you typed.';
+
 export const promptBoxId = (sessionId: string) => `prompt-${sessionId}`;
 
 export function promptPath(session: Session): { path: PromptPath; label: string } | null {
@@ -28,7 +30,7 @@ export function promptPath(session: Session): { path: PromptPath; label: string 
       : session.entrypoint === 'claude-vscode'
         ? 'prefill'
         : 'copy_and_jump';
-  return { path, label: PATH_LABELS[path] };
+  return { path, label: path === 'wake' && session.entrypoint === 'cli' ? TYPED_LABEL : PATH_LABELS[path] };
 }
 
 export function recentPrompts(prompts: Prompt[]): Prompt[] {

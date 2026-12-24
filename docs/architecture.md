@@ -42,7 +42,7 @@ When the core is not running, the helper starts the app once per 20 seconds if `
 
 ### Prompt wake-up
 
-For Claude Code, the `Stop` hook is registered twice: once as a blocking handler (10 second timeout) that can add follow-up context to a finishing turn, and once as `StopWaiter`, an asynchronous handler with `asyncRewake` and a timeout of 86 400 seconds. The core answers the waiter with a prompt, which wakes an idle session. If the core stops, the waiter registers again with the next core, for up to 24 hours or until the Claude Code process exits.
+For Claude Code, the `Stop` hook is registered twice: once as a blocking handler (10 second timeout) that receives a prompt queued during the turn, and once as `StopWaiter`, an asynchronous handler with `asyncRewake` and a timeout of 86 400 seconds, which receives a prompt for an idle session. The helper attaches to the console of the Claude Code process, checks that its prompt box is on the screen and types the prompt. When it cannot, the first handler adds the prompt to the turn as follow-up context and the second wakes the session with it. See [How a prompt arrives](features/prompts.md#how-a-prompt-arrives). If the core stops, the waiter registers again with the next core, for up to 24 hours or until the Claude Code process exits.
 
 ### Reconciliation
 

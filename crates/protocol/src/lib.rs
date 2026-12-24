@@ -14,6 +14,7 @@ pub const BACKGROUND_ARG: &str = "--background";
 pub const DOCTOR_EVENT: &str = "BeaconDoctor";
 pub const STOP_WAITER_EVENT: &str = "StopWaiter";
 pub const DECISION_TIMEOUT_SECS: u64 = 3600;
+pub const FOLLOWUP_PREFIX: &str = "The user sent this follow-up from Beacon: ";
 pub const WAITING_EVENTS: [&str; 5] = [
     "PermissionRequest",
     "Stop",

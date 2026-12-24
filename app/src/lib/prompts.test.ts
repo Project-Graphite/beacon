@@ -43,6 +43,7 @@ test('each path states what will happen', () => {
     promptPath({ ...session('idle', 'claude-vscode'), can_wake: true })?.label,
     'Sends now. Claude sees it as a follow-up from Beacon, not as a typed message.',
   );
+  assert.equal(promptPath({ ...session('idle', 'cli'), can_wake: true })?.label, 'Sends now, as a message you typed.');
   assert.equal(
     promptPath(session('idle', 'claude-vscode'))?.label,
     'Opens the session in VS Code with the text in its prompt box and on your clipboard. If VS Code says the session is already open, paste it.',

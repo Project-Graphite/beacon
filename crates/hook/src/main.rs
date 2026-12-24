@@ -1,8 +1,9 @@
 mod platform;
 
 use beacon_protocol::{
-    AUTOSTART_FILE, BACKGROUND_ARG, DOCTOR_EVENT, Endpoint, FORWARDED_ENV, HookReply, HookRequest,
-    LAUNCHING_FILE, STOP_WAITER_EVENT, VERSION, external_hook, home_dir, is_waiting_event,
+    AUTOSTART_FILE, BACKGROUND_ARG, DOCTOR_EVENT, Endpoint, FOLLOWUP_PREFIX, FORWARDED_ENV,
+    HookReply, HookRequest, LAUNCHING_FILE, STOP_WAITER_EVENT, VERSION, external_hook, home_dir,
+    is_waiting_event,
 };
 use std::fmt::Write as _;
 use std::io::{ErrorKind, Read, Write};
@@ -34,16 +35,43 @@ fn main() {
     match forward(&event, started, sent) {
         Some(HookReply::Stdout(bytes)) => {
             let _writing = STDOUT.lock();
+            if event == "Stop" && added_context(&bytes).is_some_and(|context| typed(&context)) {
+                return;
+            }
             let mut stdout = std::io::stdout().lock();
             let _ = stdout.write_all(&bytes).and_then(|()| stdout.flush());
         }
         Some(HookReply::Rewake(bytes)) if event == STOP_WAITER_EVENT => {
+            if typed(&String::from_utf8_lossy(&bytes)) {
+                return;
+            }
             let mut stderr = std::io::stderr().lock();
             let _ = stderr.write_all(&bytes).and_then(|()| stderr.flush());
             std::process::exit(2);
         }
         _ => {}
     }
+}
+
+fn added_context(stop_output: &[u8]) -> Option<String> {
+    let (_, context) = std::str::from_utf8(stop_output)
+        .ok()?
+        .split_once("\"additionalContext\":\"")?;
+    read_json_string(context)
+}
+
+fn typed(followup: &str) -> bool {
+    let runs_in_a_terminal =
+        std::env::var("CLAUDE_CODE_ENTRYPOINT").is_ok_and(|entrypoint| entrypoint == "cli");
+    followup
+        .strip_prefix(FOLLOWUP_PREFIX)
+        .filter(|text| runs_in_a_terminal && !text.trim_start().starts_with('!'))
+        .zip(claude_pid())
+        .is_some_and(|(text, claude_pid)| platform::type_prompt(claude_pid, text))
+}
+
+fn claude_pid() -> Option<u32> {
+    std::env::var("CLAUDE_PID").ok()?.parse().ok()
 }
 
 fn reply_budget(event: &str) -> Option<Duration> {
@@ -115,9 +143,7 @@ fn forward(event: &str, started: Instant, sent: Sender<()>) -> Option<HookReply>
 
 fn wait_for_next_core(home: &Path, request: &HookRequest) -> HookReply {
     let give_up = Instant::now() + WAITER_LIFETIME;
-    let claude_pid = std::env::var("CLAUDE_PID")
-        .ok()
-        .and_then(|pid| pid.parse::<u32>().ok());
+    let claude_pid = claude_pid();
     loop {
         std::thread::sleep(RECONNECT_INTERVAL);
         if Instant::now() >= give_up || claude_pid.is_some_and(|pid| !platform::process_alive(pid))
@@ -215,14 +241,52 @@ fn push_json_string(json: &mut String, text: &str) {
     json.push('"');
 }
 
+fn read_json_string(json: &str) -> Option<String> {
+    let mut text = String::new();
+    let mut characters = json.chars();
+    loop {
+        match characters.next()? {
+            '"' => return Some(text),
+            '\\' => text.push(match characters.next()? {
+                'n' => '\n',
+                'r' => '\r',
+                't' => '\t',
+                'b' => '\u{8}',
+                'f' => '\u{c}',
+                'u' => {
+                    let code = characters.by_ref().take(4).collect::<String>();
+                    char::from_u32(u32::from_str_radix(&code, 16).ok()?)?
+                }
+                escaped => escaped,
+            }),
+            character => text.push(character),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::push_json_string;
+    use super::{added_context, push_json_string};
 
     #[test]
     fn json_strings_are_escaped() {
         let mut json = String::new();
         push_json_string(&mut json, "a\"b\\c\nd\r\te\u{1}f\u{e9}");
         assert_eq!(json, "\"a\\\"b\\\\c\\nd\\r\\te\\u0001f\u{e9}\"");
+    }
+
+    #[test]
+    fn the_context_of_a_stop_output_is_read_back() {
+        for text in [
+            "yes",
+            "a\"b\\c\nd\r\te\u{1}\u{8}\u{c}f\u{e9} \u{1f388}",
+            "{\"additionalContext\":\"no\"}",
+        ] {
+            assert_eq!(
+                added_context(&beacon_core::prompts::stop_output(text)).as_deref(),
+                Some(beacon_core::prompts::followup(text).as_str())
+            );
+        }
+        assert_eq!(added_context(b"{\"beacon\":\"ok\"}"), None);
     }
 }

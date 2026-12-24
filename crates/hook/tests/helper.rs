@@ -80,6 +80,17 @@ fn spawn_helper_for(
     attended: &str,
     claude_pid: u32,
 ) -> Child {
+    spawn_helper_from(home, event, payload, attended, claude_pid, "sdk-cli")
+}
+
+fn spawn_helper_from(
+    home: &TempHome,
+    event: &str,
+    payload: &[u8],
+    attended: &str,
+    claude_pid: u32,
+    entrypoint: &str,
+) -> Child {
     let mut child = Command::new(env!("CARGO_BIN_EXE_beacon-hook"))
         .arg(event)
         .env_clear()
@@ -89,7 +100,7 @@ fn spawn_helper_for(
         )
         .env("BEACON_HOME", &home.0)
         .env("CLAUDE_PID", claude_pid.to_string())
-        .env("CLAUDE_CODE_ENTRYPOINT", "sdk-cli")
+        .env("CLAUDE_CODE_ENTRYPOINT", entrypoint)
         .env("CLAUDE_CODE_SESSION_ATTENDED", attended)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -781,4 +792,129 @@ fn with_the_core_up_nothing_is_launched() {
     assert!(launches(&home).is_empty());
     assert!(!home.0.join("launching").exists());
     core.shutdown().unwrap();
+}
+
+#[cfg(windows)]
+mod in_a_terminal {
+    use super::*;
+    use std::os::windows::process::CommandExt;
+
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+
+    struct Terminal {
+        claude: Child,
+        received: PathBuf,
+    }
+
+    impl Terminal {
+        fn open(home: &TempHome, draft: &str, shows: &str) -> Terminal {
+            let received = home.0.join("received");
+            let claude = Command::new(
+                std::path::Path::new(env!("CARGO_BIN_EXE_beacon-hook"))
+                    .with_file_name("examples")
+                    .join("stand_in_terminal.exe"),
+            )
+            .arg(&received)
+            .args([draft, shows])
+            .creation_flags(CREATE_NO_WINDOW)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .spawn()
+            .unwrap();
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !home.0.join("received.ready").exists() {
+                assert!(Instant::now() < deadline, "the terminal did not open");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Terminal { claude, received }
+        }
+
+        fn received(mut self) -> String {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while self.claude.try_wait().unwrap().is_none() {
+                assert!(Instant::now() < deadline, "nothing was sent");
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::fs::read_to_string(&self.received).unwrap()
+        }
+    }
+
+    impl Drop for Terminal {
+        fn drop(&mut self) {
+            let _ = self.claude.kill();
+            let _ = self.claude.wait();
+        }
+    }
+
+    fn send(home: &TempHome, text: &str) -> Option<PromptPath> {
+        ControlClient::connect(&home.0)
+            .unwrap()
+            .request(&Request::QueuePrompt {
+                session_id: SESSION.to_string(),
+                text: text.to_string(),
+            })
+            .unwrap()
+            .prompt_path
+    }
+
+    fn woken(home: &TempHome, terminal: &Terminal, text: &str) -> Output {
+        for (event, payload) in [("UserPromptSubmit", USER_PROMPT_SUBMIT), ("Stop", STOP)] {
+            assert!(run_helper(home, event, payload).stdout.is_empty());
+        }
+        let claude = terminal.claude.id();
+        let waiter = spawn_helper_from(home, "StopWaiter", STOP, "1", claude, "cli");
+        wait_for(home, |snapshot| {
+            snapshot.sessions.iter().any(|session| session.can_wake)
+        });
+        assert_eq!(send(home, text), Some(PromptPath::Wake));
+        waiter.wait_with_output().unwrap()
+    }
+
+    #[test]
+    fn a_prompt_to_an_idle_session_is_typed_and_its_draft_set_aside() {
+        for draft in ["", "half a thought"] {
+            let home = TempHome::new();
+            let core = start_core(&home);
+            let terminal = Terminal::open(&home, draft, "prompt");
+            let text = "Répond \"oui\" \u{1f388}\nمرحبا";
+            let output = woken(&home, &terminal, text);
+            assert_eq!(output.status.code(), Some(0));
+            assert!(output.stdout.is_empty() && output.stderr.is_empty());
+            assert_eq!(terminal.received(), format!("{text}\n[{draft}]"));
+            core.shutdown().unwrap();
+        }
+    }
+
+    #[test]
+    fn a_prompt_queued_during_a_turn_is_typed_when_it_ends() {
+        let home = TempHome::new();
+        let core = start_core(&home);
+        let terminal = Terminal::open(&home, "", "prompt");
+        run_helper(&home, "UserPromptSubmit", USER_PROMPT_SUBMIT);
+        wait_for(&home, |snapshot| {
+            session_reached(snapshot, 1, SessionState::Working)
+        });
+        assert_eq!(send(&home, "yes"), Some(PromptPath::AtTurnEnd));
+        let stop = spawn_helper_from(&home, "Stop", STOP, "1", terminal.claude.id(), "cli");
+        assert!(finished(stop).stdout.is_empty());
+        assert_eq!(terminal.received(), "yes\n[]");
+        core.shutdown().unwrap();
+    }
+
+    #[test]
+    fn a_menu_and_a_shell_command_are_left_to_the_hook() {
+        for (shows, text) in [("menu", "yes"), ("prompt", "! del notes.txt")] {
+            let home = TempHome::new();
+            let core = start_core(&home);
+            let terminal = Terminal::open(&home, "", shows);
+            let output = woken(&home, &terminal, text);
+            assert_eq!(output.status.code(), Some(2));
+            assert_eq!(
+                String::from_utf8(output.stderr).unwrap(),
+                format!("The user sent this follow-up from Beacon: {text}")
+            );
+            assert!(!terminal.received.exists());
+            core.shutdown().unwrap();
+        }
+    }
 }
