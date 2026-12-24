@@ -312,6 +312,14 @@ export interface Overlay {
   displays: OverlayDisplay[];
 }
 
+export type CardPlace = 'top-start' | 'top' | 'top-end' | 'bottom-start' | 'bottom' | 'bottom-end';
+
+export interface Cards {
+  place: CardPlace;
+  seconds: number;
+  games: boolean;
+}
+
 export interface AppInfo {
   version: string;
   home: string;
@@ -408,6 +416,8 @@ export const setStyle = (style: OverlayStyle) => invoke<void>('set_style', { sty
 export const setDisplay = (id: string) => invoke<void>('set_display', { id });
 export const setDisplayAvoided = (id: string, avoided: boolean) => invoke<void>('set_display_avoided', { id, avoided });
 export const setOverlayPosition = (position: OverlayPosition) => invoke<void>('set_overlay_position', { position });
+export const getCards = () => invoke<Cards>('get_cards');
+export const setCards = (change: Partial<Cards>) => invoke<Cards>('set_cards', { change });
 export const quitApp = () => invoke<void>('quit_app');
 export const setHotkeyPaused = (paused: boolean) => invoke<void>('set_hotkey_paused', { paused });
 

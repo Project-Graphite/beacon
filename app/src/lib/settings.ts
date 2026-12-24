@@ -1,4 +1,5 @@
 import type {
+  CardPlace,
   HooksAction,
   HooksState,
   LiveConfig,
@@ -37,6 +38,7 @@ export const UI_DEFAULTS: UiSettings = {
 
 export const OPACITY_RANGE = { min: 0.2, max: 1, step: 0.05 };
 export const PEEK_RANGE = { min: 2, max: 10, step: 1 };
+export const CARD_RANGE = { min: 2, max: 15, step: 1 };
 const REPEAT_SECONDS = [0, 30, 60, 120, 300];
 const QUIT_MINUTES = [0, 5, 15, 60];
 const CLEAR_MINUTES = [0, 5, 10, 30, 60];
@@ -102,6 +104,15 @@ export const ATTENTION_CHOICES: Choice<UiSettings['attention_style']>[] = [
   { value: 'colour', label: 'Colour only' },
   { value: 'pulse', label: 'Pulse' },
   { value: 'pulse_peek', label: 'Pulse and label' },
+];
+
+export const CARD_CHOICES: Choice<CardPlace>[] = [
+  { value: 'top-start', label: 'Top left' },
+  { value: 'top', label: 'Top' },
+  { value: 'top-end', label: 'Top right' },
+  { value: 'bottom-start', label: 'Bottom left' },
+  { value: 'bottom', label: 'Bottom' },
+  { value: 'bottom-end', label: 'Bottom right' },
 ];
 
 export const START_CHOICES: Choice<UiSettings['start_mode']>[] = [

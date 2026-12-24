@@ -20,7 +20,7 @@ This page describes the repository layout, the commands to build and test Beacon
 | `crates/core` | `beacon-core`: session registry, state machine, decision broker, pipe server, history, accounts and usage. |
 | `crates/cli` | `beacon-cli`: `beacon.exe`, the command line, hook installers and doctor. |
 | `app/` | The panel: React, TypeScript, Tailwind CSS and Vite. `app/preview` holds the browser preview with sample sessions. |
-| `app/src-tauri/` | `beacon-app`: `beacon-app.exe`, the Tauri host with the tray, overlay, toasts, away alerts, settings and the installer definition (`installer\hooks.nsh`). |
+| `app/src-tauri/` | `beacon-app`: `beacon-app.exe`, the Tauri host with the tray, overlay, notifications, away alerts, settings and the installer definition (`installer\hooks.nsh`). |
 | `fixtures/hook-payloads` | Sanitised hook payloads used by the tests. |
 | `scripts/release.ps1` | Builds the installer, the portable zip and `SHA256SUMS.txt`. |
 | `.github/workflows/quality.yml` | The CI workflow. |

@@ -9,6 +9,7 @@ use beacon_cli::installer::{self, Paths};
 use beacon_cli::integrations::Integration;
 use beacon_core::accounts as claude_accounts;
 use beacon_core::{AUTOSTART_FILE, AccountUsage, Provider, probe_usage};
+use graphite_notifications::{Change, Settings as Cards};
 use serde::{Deserialize, Serialize};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -326,6 +327,19 @@ pub fn set_overlay_position(position: String) -> Result<(), String> {
         },
     );
     Ok(())
+}
+
+#[tauri::command]
+pub async fn get_cards() -> Cards {
+    Cards::load()
+}
+
+#[tauri::command]
+pub async fn set_cards(change: Change) -> Result<Cards, String> {
+    Cards::change(|cards| cards.apply(change))
+        .map_err(|error| format!("cannot save the notification settings: {error}"))?;
+    graphite_notifications::example();
+    Ok(Cards::load())
 }
 
 #[tauri::command]

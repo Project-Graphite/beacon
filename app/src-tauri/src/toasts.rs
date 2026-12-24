@@ -1,22 +1,15 @@
 use crate::feed;
-use crate::platform::registry;
 use crate::shell::{self, Action};
 use beacon_core::session::display_title;
 use beacon_core::{Decision, PendingDecision, PermissionKind, Request, SessionState, Snapshot};
+use graphite_notifications::{Button, Card, Event, Tone};
 use std::collections::HashMap;
-use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use tauri::AppHandle;
-use tauri_plugin_notification::{
-    Action as ToastAction, ActionPerformed, ActionType, NotificationExt,
-};
 
 const BODY_CHARS: usize = 120;
-const DECISION_ACTIONS: &str = "decision";
-const DECISION_KEY: &str = "decision";
 const ALLOW: &str = "allow";
 const DENY: &str = "deny";
-const OPEN: &str = "open";
 const RISKY_WORDS: &[&str] = &[
     "rm",
     "del",
@@ -57,15 +50,6 @@ const RISKY_WORDS: &[&str] = &[
 const RISKY_GIT: &[&str] = &[
     "push", "reset", "clean", "branch", "stash", "checkout", "restore",
 ];
-
-pub fn register_identity(home: &Path, identifier: &str) -> io::Result<()> {
-    let icon = home.join("icon.png");
-    std::fs::create_dir_all(home)?;
-    std::fs::write(&icon, include_bytes!("../icons/128x128.png"))?;
-    let key = format!(r"Software\Classes\AppUserModelId\{identifier}");
-    registry::write_string(&key, "DisplayName", "Beacon")?;
-    registry::write_string(&key, "IconUri", &icon.to_string_lossy())
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Toast {
@@ -245,30 +229,37 @@ impl Toaster {
     }
 }
 
-pub fn register_actions(app: &AppHandle) -> tauri_plugin_notification::Result<()> {
-    app.notification().register_action_types(vec![
-        ActionType::builder(DECISION_ACTIONS)
-            .actions(vec![
-                ToastAction::builder(ALLOW, "Allow").build(),
-                ToastAction::builder(DENY, "Deny").build(),
-                ToastAction::builder(OPEN, "Open").build(),
-            ])
-            .build(),
-    ])
+fn request_tag(id: u64) -> String {
+    format!("request {id}")
 }
 
-pub fn show(app: &AppHandle, title: &str, body: &str, decision: Option<u64>) {
-    let mut toast = app.notification().builder().title(title).body(body);
-    if let Some(id) = decision {
-        toast = toast
-            .action_type_id(DECISION_ACTIONS)
-            .extra(DECISION_KEY, id);
-    }
-    if let Err(error) = toast.show() {
-        log_error!("cannot show a toast: {error}");
-    }
+pub fn show(title: &str, body: &str, decision: Option<u64>) {
+    let button = |id: u64, action: &str, label: &str| Button {
+        id: format!("{action} {id}"),
+        label: label.to_string(),
+        replies: false,
+    };
+    graphite_notifications::show(Card {
+        tag: decision.map_or_else(|| title.to_string(), request_tag),
+        tone: if decision.is_some() {
+            Tone::Asks
+        } else {
+            Tone::News
+        },
+        title: title.to_string(),
+        text: body.to_string(),
+        opens: true,
+        lasts: decision.is_some(),
+        buttons: decision
+            .map(|id| vec![button(id, ALLOW, "Allow"), button(id, DENY, "Deny")])
+            .unwrap_or_default(),
+        ..Card::default()
+    });
 }
 
+pub fn dismiss_request(id: u64) {
+    graphite_notifications::dismiss(&request_tag(id));
+}
 #[derive(Debug, PartialEq)]
 enum ToastOutcome {
     Decide(Request),
@@ -289,17 +280,26 @@ fn outcome(action: &str, decision: Option<u64>) -> ToastOutcome {
     }
 }
 
-pub fn perform(app: &AppHandle, home: &Path, performed: &ActionPerformed) {
-    let decision = performed
-        .notification()
-        .and_then(|notification| notification.extra().get(DECISION_KEY))
-        .and_then(serde_json::Value::as_u64);
-    match outcome(performed.action_id(), decision) {
-        ToastOutcome::Decide(request) => feed::send(home.to_path_buf(), request),
-        ToastOutcome::OpenPanel => shell::post(app, Action::OpenPanel),
-    }
+fn pressed(button: &str) -> ToastOutcome {
+    let (action, id) = button.split_once(' ').unwrap_or((button, ""));
+    outcome(action, id.parse().ok())
 }
 
+pub fn start(app: AppHandle, home: PathBuf) {
+    graphite_notifications::start("Beacon", move |event| {
+        let outcome = match event {
+            Event::Opened { .. } => ToastOutcome::OpenPanel,
+            Event::Pressed { button, .. } => pressed(&button),
+            Event::Moved => return shell::post(&app, Action::SettingsChanged),
+            Event::Failed { why } => return log_error!("cannot show a toast: {why}"),
+            Event::Closed { .. } => return,
+        };
+        match outcome {
+            ToastOutcome::Decide(request) => feed::send(home.clone(), request),
+            ToastOutcome::OpenPanel => shell::post(&app, Action::OpenPanel),
+        }
+    });
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -604,6 +604,16 @@ mod tests {
             assert_eq!(outcome(action, None), ToastOutcome::OpenPanel, "{action}");
         }
         assert_eq!(outcome("open", Some(7)), ToastOutcome::OpenPanel);
+    }
+
+    #[test]
+    fn a_button_answers_the_request_it_was_shown_for() {
+        for action in [ALLOW, DENY] {
+            assert_eq!(pressed(&format!("{action} 7")), outcome(action, Some(7)));
+        }
+        for other in ["", "allow", "allow it"] {
+            assert_eq!(pressed(other), ToastOutcome::OpenPanel, "{other}");
+        }
     }
 
     #[test]

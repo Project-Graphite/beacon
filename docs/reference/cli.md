@@ -24,7 +24,7 @@
 | `beacon snooze <session\|all> <minutes>` | positive integer | Snoozes one session or all sessions. |
 | `beacon unsnooze <session\|all>` | none | Ends a snooze. `all` clears the global snooze and keeps session snoozes. |
 | `beacon wait <session>` | `--until done\|needs-you\|ended`, `--timeout <seconds>` | Blocks until the session reaches the state. See [beacon wait](#beacon-wait). |
-| `beacon notify "<message>"` | `--title <text>` | Shows a Beacon toast through the running app. Fails when no app is running and respects the **Notifications** setting. |
+| `beacon notify "<message>"` | `--title <text>` | Shows a notification through the running app. Fails when no app is running and respects the **Notifications** setting. |
 | `beacon track <agent> <event>` | none | Reports a custom agent's event. See [beacon track](#beacon-track). |
 | `beacon usage` | `--refresh` | Prints account limits and token use per session. `--refresh` asks Claude Code for a new reading. |
 | `beacon install` | `--provider claude\|codex\|antigravity\|copilot`, `--settings <path>`, `--account <name>`, `--yes` | Previews the hook changes; `--yes` applies them. The provider defaults to `claude`. |

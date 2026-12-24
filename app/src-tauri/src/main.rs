@@ -27,7 +27,6 @@ use beacon_core::BACKGROUND_ARG;
 use feed::Feed;
 use shell::{Action, Shell};
 use tauri::{Manager, RunEvent, WindowEvent};
-use tauri_plugin_notification::NotificationExt;
 
 #[derive(Debug)]
 struct Options {
@@ -91,7 +90,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }));
     }
     builder
-        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(feed.clone())
         .invoke_handler(tauri::generate_handler![
@@ -130,6 +128,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             settings::set_display,
             settings::set_display_avoided,
             settings::set_overlay_position,
+            settings::get_cards,
+            settings::set_cards,
             settings::quit_app,
             away::get_away,
             away::set_away,
@@ -153,23 +153,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             })?;
             let tray = tray::build(&handle, feed.home.clone())?;
             shell::install(Shell::new(handle.clone(), feed.clone(), tray));
-            let clicked = handle.clone();
-            let home = feed.home.clone();
-            handle
-                .notification()
-                .on_action(move |performed| toasts::perform(&clicked, &home, performed))?;
-            toasts::register_actions(&handle)?;
+            toasts::start(handle.clone(), feed.home.clone());
             if let Err(error) = settings::register_hotkey(&handle, &positions::hotkey(&feed.home)) {
                 log_error!("{error}");
             }
-            let installed = settings::is_installed(&std::env::current_exe()?);
-            if installed
-                && let Err(error) =
-                    toasts::register_identity(&feed.home, &handle.config().identifier)
-            {
-                log_error!("cannot register the notification identity: {error}");
-            }
-            if installed
+            if settings::is_installed(&std::env::current_exe()?)
                 && let Err(error) = settings::apply_start_mode(
                     &feed.home,
                     positions::ui_settings(&feed.home).start_mode,

@@ -93,6 +93,8 @@ FunctionEnd
 !macroend
 
 !macro NSIS_HOOK_POSTINSTALL
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
+  Delete "$LOCALAPPDATA\Beacon\icon.png"
   nsExec::Exec '"$INSTDIR\beacon.exe" install --connected --yes'
   Pop $0
   ${If} $0 <> 0
@@ -139,7 +141,6 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   ${If} $BeaconKeepSetup = 0
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "Beacon"
-    DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
     !insertmacro BeaconForgetAutostart
     ${If} $BeaconSharedWithLattice = 1
       MessageBox MB_YESNO|MB_ICONQUESTION|MB_DEFBUTTON2 "Lattice uses the same agent hooks and the data in $LOCALAPPDATA\Beacon, so both stay. You can disconnect agents in Lattice's settings.$\n$\nAlso delete the Beacon panel's browser data in $LOCALAPPDATA\${BUNDLEID}?" /SD IDNO IDNO +2

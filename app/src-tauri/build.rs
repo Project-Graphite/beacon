@@ -36,6 +36,8 @@ fn main() {
             "set_display",
             "set_display_avoided",
             "set_overlay_position",
+            "get_cards",
+            "set_cards",
             "quit_app",
             "get_away",
             "set_away",

@@ -12,7 +12,7 @@ This page describes Beacon's components, how a hook event travels through them, 
 | Protocol (`crates/protocol`) | Rust | The wire format shared by the helper, the core and its clients: frame magic, version, token and hook tags. |
 | Core (`crates/core`) | Rust, Tokio | Session registry, state machine, decision broker, prompt queue, history, accounts, usage and the named-pipe server. |
 | CLI (`beacon.exe`, `crates/cli`) | Rust | Command line, hook installer for each app, and `doctor`. Also runs the core without the app (`beacon daemon`). |
-| App (`beacon-app.exe`, `app/src-tauri`) | Rust, Tauri 2, WebView2 | Hosts the core, the tray icon, the overlay, toasts and away alerts, and the panel window. |
+| App (`beacon-app.exe`, `app/src-tauri`) | Rust, Tauri 2, WebView2 | Hosts the core, the tray icon, the overlay, notifications and away alerts, and the panel window. |
 | Panel (`app`) | React 19, TypeScript, Tailwind CSS, Vite | The user interface in the panel window. |
 
 ## Data flow
@@ -26,7 +26,7 @@ connected app --hook event--> beacon-hook.exe --named pipe--> core --> panel, ov
 1. The connected app runs `beacon-hook.exe <event>` with the event payload on standard input.
 2. The helper reads `endpoint` from the Beacon home folder, opens the named pipe within 150 ms and writes one frame that carries the token, the event name, the helper's process identifier and a fixed set of environment variables.
 3. The core updates the session and publishes a new snapshot to its subscribers: the app, and `beacon status --watch`.
-4. For a waiting event (`PermissionRequest`, `Elicitation`, `Stop`, the doctor probe and the stop waiter), the helper keeps the pipe open and prints the core's reply. A permission request is answered when the user decides in the panel, a toast or `beacon decide`.
+4. For a waiting event (`PermissionRequest`, `Elicitation`, `Stop`, the doctor probe and the stop waiter), the helper keeps the pipe open and prints the core's reply. A permission request is answered when the user decides in the panel, a notification or `beacon decide`.
 5. The app and the CLI send control requests (decisions, prompts, snoozes, acknowledgements, configuration) over the same pipe, with the control magic `BCC1` instead of the hook magic `BCN1`, as one JSON object on each line. Other programs can use the same requests; see [Connecting another program](reference/connection.md).
 
 ### Fail-open budgets

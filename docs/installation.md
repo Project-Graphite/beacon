@@ -63,7 +63,7 @@ Run the new installer over the existing installation. The installer stops the ru
 
 ## Uninstall
 
-Use **Settings > Apps > Installed apps > Beacon > Uninstall**. The uninstaller removes Beacon's hooks from every connected app and Claude Code account, its startup entry and its notification registration, and, if the user chooses, deletes `%LOCALAPPDATA%\Beacon` and the panel's browser data in `%LOCALAPPDATA%\com.project-graphite.beacon`. When a hook cannot be removed, the uninstaller keeps the data and the hook backups.
+Use **Settings > Apps > Installed apps > Beacon > Uninstall**. The uninstaller removes Beacon's hooks from every connected app and Claude Code account and its startup entry, and, if the user chooses, deletes `%LOCALAPPDATA%\Beacon` and the panel's browser data in `%LOCALAPPDATA%\com.project-graphite.beacon`. When a hook cannot be removed, the uninstaller keeps the data and the hook backups.
 
 [Lattice](https://github.com/Project-Graphite/lattice) uses the same hooks and the same folder. While Lattice is installed, the uninstaller leaves both in place, and Lattice's settings disconnect an agent.
 
