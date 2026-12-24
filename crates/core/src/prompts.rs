@@ -2,6 +2,7 @@ use crate::preview::one_line;
 use crate::redact::redact;
 use crate::session::{Provider, Session};
 use crate::state::SessionState;
+use beacon_protocol::FOLLOWUP_PREFIX;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
@@ -83,7 +84,7 @@ fn shown_in_chat(text: &str) -> String {
 }
 
 pub fn followup(text: &str) -> String {
-    format!("The user sent this follow-up from Beacon: {text}")
+    format!("{FOLLOWUP_PREFIX}{text}")
 }
 
 pub fn stop_output(text: &str) -> Vec<u8> {

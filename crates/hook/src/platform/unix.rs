@@ -23,6 +23,10 @@ pub fn process_alive(pid: u32) -> bool {
     })
 }
 
+pub fn type_prompt(_claude_pid: u32, _text: &str) -> bool {
+    false
+}
+
 pub fn start_detached(executable: &Path, argument: &str) {
     let mut command = Command::new(executable);
     command
