@@ -14,7 +14,7 @@ tauri-build.workspace = true
 [dependencies]
 beacon-cli.workspace = true
 beacon-core.workspace = true
-graphite-notifications = { git = "https://github.com/Project-Graphite/modules", tag = "notifications/v0.1.0" }
+graphite-notifications = { git = "https://github.com/Project-Graphite/modules", tag = "notifications/v0.2.0" }
 serde.workspace = true
 serde_json.workspace = true
 tauri.workspace = true
