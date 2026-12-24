@@ -6,7 +6,7 @@ use crate::control::{
     Snapshot, TimelineEntry,
 };
 use crate::events::{self, Common, Event, Meta, ToolUse};
-use crate::focus::{Host, Lookout, View};
+use crate::focus::{Lookout, View};
 use crate::history::{History, archive};
 use crate::lister::ListedSession;
 use crate::log::{Logger, now_ms};
@@ -964,9 +964,6 @@ impl Engine {
             .and_then(|pid| pid.parse::<u32>().ok());
         if let Some(pid) = pid {
             session.set_claude_pid(pid);
-        }
-        if claude && session.host.is_none() {
-            session.host = Host::from_env(&meta.env);
         }
         let mut label = redact(&timeline_label(
             &common.hook_event_name,

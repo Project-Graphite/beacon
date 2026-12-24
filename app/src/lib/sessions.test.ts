@@ -21,7 +21,6 @@ import {
   snoozeUntil,
   statePhrase,
   stepTab,
-  summary,
   summaryParts,
   surface,
   taskProgress,
@@ -116,18 +115,21 @@ test('a session held back because it is in view still needs you in the panel', (
       ['Snoozed', ['snoozed']],
     ],
   );
-  assert.equal(summary([held, snoozed]), '1 needs you');
+  assert.deepEqual(summaryParts([held, snoozed]), [{ kind: 'alerting', count: 1, text: 'needs you' }]);
   assert.equal(inBackground(session({ ...held, attended: false })), false);
 });
 
 test('the summary counts sessions needing you and working, or says all quiet', () => {
   const alerting = session({ state: 'done', attention: true, alerting: true });
   const working = session({ state: 'working' });
-  assert.equal(summary([alerting, alerting, working, working, working]), '2 need you · 3 working');
-  assert.equal(summary([alerting, session({})]), '1 needs you');
-  assert.equal(summary([working]), '1 working');
-  assert.equal(summary([session({}), session({ state: 'needs_answer', attention: true })]), 'All quiet');
-  assert.equal(summary([]), 'All quiet');
+  assert.deepEqual(summaryParts([alerting, alerting, working, working, working]), [
+    { kind: 'alerting', count: 2, text: 'need you' },
+    { kind: 'working', count: 3, text: 'working' },
+  ]);
+  assert.deepEqual(summaryParts([alerting, session({})]), [{ kind: 'alerting', count: 1, text: 'needs you' }]);
+  assert.deepEqual(summaryParts([working]), [{ kind: 'working', count: 1, text: 'working' }]);
+  assert.deepEqual(summaryParts([session({}), session({ state: 'needs_answer', attention: true })]), []);
+  assert.deepEqual(summaryParts([]), []);
 });
 
 test('summary parts keep their kind so each count can roll on its own', () => {
@@ -143,14 +145,17 @@ test('summary parts keep their kind so each count can roll on its own', () => {
 
 test('the summary adds the place in the request queue once there is more than one request', () => {
   const alerting = session({ state: 'needs_permission', attention: true, alerting: true });
-  assert.equal(summary([alerting, alerting, alerting], { position: 2, total: 3 }), '3 need you · 2 of 3 requests');
+  assert.deepEqual(summaryParts([alerting, alerting, alerting], { position: 2, total: 3 }), [
+    { kind: 'alerting', count: 3, text: 'need you' },
+    { kind: 'request', count: 2, text: 'of 3 requests' },
+  ]);
   assert.deepEqual(summaryParts([alerting], { position: 1, total: 3 }).at(-1), {
     kind: 'request',
     count: 1,
     text: 'of 3 requests',
   });
-  assert.equal(summary([alerting], { position: 1, total: 1 }), '1 needs you');
-  assert.equal(summary([alerting], null), '1 needs you');
+  assert.deepEqual(summaryParts([alerting], { position: 1, total: 1 }), [{ kind: 'alerting', count: 1, text: 'needs you' }]);
+  assert.deepEqual(summaryParts([alerting], null), [{ kind: 'alerting', count: 1, text: 'needs you' }]);
 });
 
 test('a row line shows tasks, else the running step, else the state, and always the state when input is needed', () => {
@@ -389,7 +394,7 @@ test('a session with queued prompts says how many in its meta line', () => {
   assert.deepEqual(metaItems(session({ prompts: [prompt(1, 'delivered'), prompt(2, 'queued')] })), [{ text: '1 queued' }]);
 });
 test('a session sent without its empty fields gets them back as null, false or empty', () => {
-  const full = session({ session_id: 'w', state: 'working', last_event_ms: 5, event_count: 2, display_title: 'w', ai_title: null, last_prompt: null, can_wake: false, host: null });
+  const full = session({ session_id: 'w', state: 'working', last_event_ms: 5, event_count: 2, display_title: 'w', ai_title: null, last_prompt: null, can_wake: false });
   const { tasks, ...expected } = full;
   assert.deepEqual(tasks, []);
   assert.deepEqual(

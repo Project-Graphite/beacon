@@ -1,5 +1,4 @@
 use crate::accounts;
-use crate::focus::Host;
 use crate::history::Tally;
 use crate::platform::process_created;
 use crate::preview::one_line;
@@ -99,8 +98,6 @@ pub struct Session {
     pub usage: Option<SessionUsage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mcp_request: Option<McpRequest>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub host: Option<Host>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub prompts: Vec<Prompt>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -230,7 +227,6 @@ impl Session {
             editor: None,
             usage: None,
             mcp_request: None,
-            host: None,
             prompts: Vec::new(),
             tasks: Vec::new(),
             task_current: None,

@@ -623,7 +623,7 @@ async fn reconcile(
     reconcile_seconds: u64,
     claude_json: Option<PathBuf>,
 ) -> io::Result<()> {
-    let interval = Duration::from_secs(reconcile_seconds.max(1));
+    let interval = Duration::from_secs(reconcile_seconds);
     let cache_interval = interval.min(CACHE_CHECK_INTERVAL);
     let mut changes = shared.engine.borrow().watch_changes();
     let mut cache = CacheWatch {

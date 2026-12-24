@@ -450,27 +450,6 @@ fn percent_encoding_keeps_only_unreserved_characters() {
 }
 
 #[test]
-fn host_identity_needs_at_least_one_variable() {
-    assert_eq!(Host::from_env(&BTreeMap::new()), None);
-    let env: BTreeMap<String, String> = [
-        ("WT_SESSION", "8f1c"),
-        ("TERM_PROGRAM", "vscode"),
-        ("CLAUDE_PID", "42"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_string(), value.to_string()))
-    .collect();
-    assert_eq!(
-        Host::from_env(&env),
-        Some(Host {
-            wt_session: Some("8f1c".to_string()),
-            term_program: Some("vscode".to_string()),
-            ..Host::default()
-        })
-    );
-}
-
-#[test]
 fn target_kinds_have_display_names() {
     assert_eq!(VSCODE.name(), "VS Code");
     assert_eq!(TargetKind::Editor { scheme: "cursor" }.name(), "Cursor");

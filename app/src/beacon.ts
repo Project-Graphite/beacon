@@ -3,7 +3,7 @@ import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { openedFrom, type OpenedPayload } from './lib/panel.ts';
 import type { AddRules } from './lib/rules.ts';
 import { withDefaults, type WireSession } from './lib/sessions.ts';
-import { commandMissing, uiSettings } from './lib/settings.ts';
+import { uiSettings } from './lib/settings.ts';
 
 export type SessionState =
   | 'starting'
@@ -82,7 +82,6 @@ export interface Session {
   editor: string | null;
   usage: SessionUsage | null;
   mcp_request: McpRequest | null;
-  host?: SessionHost | null;
   prompts: Prompt[];
   task_current: string | null;
   step_current: CurrentStep | null;
@@ -109,18 +108,6 @@ export type PromptPath = 'at_turn_end' | 'wake' | 'prefill' | 'copy_and_jump';
 export interface WindowPrompt {
   path: PromptPath;
   outcome: JumpOutcome;
-}
-
-export interface SessionHost {
-  term_program: string | null;
-  wt_session: string | null;
-  wt_profile_id: string | null;
-  vscode_pid: string | null;
-  tmux: string | null;
-  tmux_pane: string | null;
-  kitty_window_id: string | null;
-  wezterm_pane: string | null;
-  wsl_distro_name: string | null;
 }
 
 export interface McpRequest {
@@ -301,7 +288,6 @@ export interface OverlayDisplay {
   name: string;
   width: number;
   height: number;
-  primary: boolean;
   target: boolean;
   avoided: boolean;
 }
@@ -399,10 +385,7 @@ export const removeAccount = (dir: string) => invoke<void>('remove_account', { d
 export const probeAccountUsage = (dir: string) => invoke<AccountUsage>('probe_account_usage', { dir });
 export const setUiSettings = (change: Partial<UiSettings>) =>
   invoke<Partial<UiSettings>>('set_ui_settings', { change }).then(uiSettings);
-export const previewAttention = () =>
-  invoke<void>('preview_attention').catch((error) => {
-    if (!commandMissing(error)) throw error;
-  });
+export const previewAttention = () => invoke<void>('preview_attention');
 export const openLogsFolder = () => invoke<void>('open_logs_folder');
 export const findUpdate = () => invoke<string | null>('find_update');
 export const openUpdate = () => invoke<void>('open_update');

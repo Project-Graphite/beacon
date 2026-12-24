@@ -202,8 +202,6 @@ export function behaviourSummary(ui: UiSettings, config: LiveConfig | null): str
     .join(' · ');
 }
 
-export const commandMissing = (error: unknown) => /^command \S+ not found$/i.test(String(error));
-
 export const HOOKS_STATES: Record<HooksState, { label: string; dot: string }> = {
   installed: { label: 'Installed', dot: 'bg-live' },
   not_installed: { label: 'Not installed', dot: 'bg-muted' },

@@ -275,8 +275,8 @@ export const overlay = {
   style: 'pill',
   position: 'top-right',
   displays: [
-    { id: 'display-1', name: 'Studio Display', width: 2560, height: 1440, primary: true, target: true, avoided: false },
-    { id: 'display-2', name: 'Laptop', width: 1920, height: 1200, primary: false, target: false, avoided: false },
+    { id: 'display-1', name: 'Studio Display', width: 2560, height: 1440, target: true, avoided: false },
+    { id: 'display-2', name: 'Laptop', width: 1920, height: 1200, target: false, avoided: false },
   ],
 };
 

@@ -49,7 +49,7 @@ Hook entries are written to the connected app's own files:
 | `COPILOT_HOME` | path | `%USERPROFILE%\.copilot` | GitHub Copilot configuration folder. |
 | `WEBVIEW2_USER_DATA_FOLDER` | path | `%LOCALAPPDATA%\com.project-graphite.beacon` | WebView2 profile folder of the panel. The CI workflow and the development guide point it at a temporary folder. |
 
-The helper also reads `CLAUDE_CODE_SESSION_ATTENDED` and `CLAUDE_PID`, and forwards a fixed set of terminal and editor variables (for example `WT_SESSION`, `VSCODE_PID`, `TERM_PROGRAM`) to the core so that Beacon can find a session's window. These are set by the connected app and are not configuration.
+The helper also reads `CLAUDE_CODE_SESSION_ATTENDED` and `CLAUDE_PID`, and forwards a fixed set of terminal and editor variables (`TERM_PROGRAM`, `VSCODE_PID` and `VSCODE_IPC_HOOK_CLI`) to the core so that Beacon can find a session's window. These are set by the connected app and are not configuration.
 
 ## Core settings
 
@@ -60,7 +60,6 @@ Stored in `config.json`. **Stalled after**, **Answer headless runs** and **Clear
 | `stall_minutes` | integer, 1 to 240 | `10` | A working session with no transcript growth and no event for this long becomes stalled (**Stalled after**). |
 | `clear_finished_minutes` | integer, minutes | `10` | A finished session is acknowledged after this long. `0` never acknowledges (**Clear finished after**; choices are Never, 5 min, 10 min, 30 min, 1 hour). |
 | `answer_unattended` | boolean | `false` | When `false`, a permission request from an unattended run (`claude -p` with nobody attached, or a run with `BEACON_UNATTENDED=1`) is passed straight through and never waits on Beacon (**Answer headless runs**). |
-| `reconcile_seconds` | integer | `300` | Interval of the reconciliation against `claude agents --json`. File only. |
 | `log_level` | `error`, `warn`, `info`, `debug` | `info` | Log verbosity. File only. |
 
 ## App settings

@@ -140,7 +140,6 @@ struct Pill {
     bounds: Rect,
     display: String,
     placement: TabPlacement,
-    user_visible: bool,
     revealed: bool,
     reveal_wanted: bool,
     targeted: bool,
@@ -191,11 +190,7 @@ fn with_pill<R>(action: impl FnOnce(&mut Pill) -> R) -> Option<R> {
     PILL.with(|cell| cell.try_borrow_mut().ok()?.as_mut().map(action))
 }
 
-pub fn create(
-    home: PathBuf,
-    visible: bool,
-    on_event: impl Fn(PillEvent) + 'static,
-) -> io::Result<()> {
+pub fn create(home: PathBuf, on_event: impl Fn(PillEvent) + 'static) -> io::Result<()> {
     let class = wide(CLASS);
     unsafe {
         let window_class = WNDCLASSEXW {
@@ -245,7 +240,6 @@ pub fn create(
             edge: Edge::Right,
             offset: 0.5,
         },
-        user_visible: visible,
         revealed: false,
         reveal_wanted: false,
         targeted: false,
@@ -627,7 +621,7 @@ impl Pill {
     }
 
     fn may_show(&self) -> bool {
-        self.user_visible && self.targeted && !self.fullscreen
+        self.targeted && !self.fullscreen
     }
 
     fn shown_peek(&self, content: Peek, started: f64) -> ShownPeek {

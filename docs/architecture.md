@@ -46,7 +46,7 @@ For Claude Code, the `Stop` hook is registered twice: once as a blocking handler
 
 ### Reconciliation
 
-Every `reconcile_seconds` (300 by default) the core lists live Claude Code sessions with `claude agents --json`, which adds sessions that hooks have not reported and ends sessions that are gone.
+Every 5 minutes the core lists live Claude Code sessions with `claude agents --json`, which adds sessions that hooks have not reported and ends sessions that are gone.
 
 ## Storage
 

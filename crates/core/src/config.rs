@@ -21,6 +21,7 @@ pub enum LogLevel {
 #[serde(default)]
 pub struct Config {
     pub stall_minutes: u64,
+    #[serde(skip)]
     pub reconcile_seconds: u64,
     pub answer_unattended: bool,
     pub log_level: LogLevel,
@@ -117,7 +118,9 @@ mod tests {
 
     #[test]
     fn missing_keys_take_defaults() {
-        let config: Config = serde_json::from_str(r#"{"stall_minutes":3,"unknown":true}"#).unwrap();
+        let config: Config =
+            serde_json::from_str(r#"{"stall_minutes":3,"reconcile_seconds":1,"unknown":true}"#)
+                .unwrap();
         assert_eq!(
             config,
             Config {

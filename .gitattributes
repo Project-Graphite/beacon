@@ -5,5 +5,4 @@
 *.webp binary
 *.gif binary
 *.webm binary
-*.icns binary
 crates/cli/tests/settings/** -text

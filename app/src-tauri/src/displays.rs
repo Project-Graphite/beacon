@@ -73,7 +73,6 @@ pub struct OverlayDisplay {
     pub name: String,
     pub width: i32,
     pub height: i32,
-    pub primary: bool,
     pub target: bool,
     pub avoided: bool,
 }
@@ -208,7 +207,6 @@ pub fn overlay(
                 name: monitor.name.clone(),
                 width: monitor.bounds.width(),
                 height: monitor.bounds.height(),
-                primary: monitor.primary,
                 target: target.is_some_and(|target| target.id == monitor.id),
                 avoided: choice.avoids(monitor),
             })
@@ -272,28 +270,6 @@ pub fn menu(monitors: &[Monitor], choice: &DisplayChoice, style: Style) -> Displ
             })
             .collect(),
     }
-}
-
-pub fn listing(monitors: &[Monitor]) -> Vec<String> {
-    monitors
-        .iter()
-        .map(|monitor| {
-            format!(
-                "{}\t{}\t{}x{}\t{},{}\t{}",
-                monitor.id,
-                monitor.name,
-                monitor.bounds.width(),
-                monitor.bounds.height(),
-                monitor.bounds.left,
-                monitor.bounds.top,
-                if monitor.primary {
-                    "primary"
-                } else {
-                    "secondary"
-                }
-            )
-        })
-        .collect()
 }
 
 #[cfg(test)]
@@ -504,12 +480,11 @@ mod tests {
             Style::Tab,
             Some(Position::Edge(Edge::Bottom)),
         );
-        let display = |id: &str, width, height, primary, target, avoided| OverlayDisplay {
+        let display = |id: &str, width, height, target, avoided| OverlayDisplay {
             id: id.to_string(),
             name: id.to_string(),
             width,
             height,
-            primary,
             target,
             avoided,
         };
@@ -519,15 +494,15 @@ mod tests {
                 style: Style::Tab,
                 position: Some("bottom"),
                 displays: vec![
-                    display("oled", 2560, 1440, true, false, false),
-                    display("philips", 1080, 1920, false, false, true),
-                    display("bar", 1920, 464, false, true, false),
+                    display("oled", 2560, 1440, false, false),
+                    display("philips", 1080, 1920, false, true),
+                    display("bar", 1920, 464, true, false),
                 ],
             }
         );
         assert_eq!(
             serde_json::to_value(&described).unwrap()["displays"][2],
-            serde_json::json!({"id": "bar", "name": "bar", "width": 1920, "height": 464, "primary": false, "target": true, "avoided": false})
+            serde_json::json!({"id": "bar", "name": "bar", "width": 1920, "height": 464, "target": true, "avoided": false})
         );
         let pill = overlay(
             &desk(),
@@ -566,16 +541,5 @@ mod tests {
         );
         assert_eq!(position("left"), Some(Position::Edge(Edge::Left)));
         assert_eq!(position("middle"), None);
-    }
-
-    #[test]
-    fn the_listing_has_one_tab_separated_line_per_display() {
-        assert_eq!(
-            listing(&desk()[..2]),
-            vec![
-                "oled\toled\t2560x1440\t0,0\tprimary",
-                "philips\tphilips\t1080x1920\t-1080,-300\tsecondary",
-            ]
-        );
     }
 }

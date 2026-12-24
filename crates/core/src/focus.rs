@@ -1,8 +1,8 @@
 use crate::platform;
 use crate::session::{Session, display_title};
 use crate::state::SessionState;
-use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashSet};
+use serde::Serialize;
+use std::collections::HashSet;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
@@ -27,38 +27,6 @@ const SHELL_IMAGE: &str = "explorer.exe";
 const LINK_PATH: &str = "anthropic.claude-code/open";
 const VIEW_IDLE: Duration = Duration::from_secs(120);
 const APP_IMAGE: &str = "beacon-app.exe";
-
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Host {
-    pub term_program: Option<String>,
-    pub wt_session: Option<String>,
-    pub wt_profile_id: Option<String>,
-    pub vscode_pid: Option<String>,
-    pub tmux: Option<String>,
-    pub tmux_pane: Option<String>,
-    pub kitty_window_id: Option<String>,
-    pub wezterm_pane: Option<String>,
-    pub wsl_distro_name: Option<String>,
-}
-
-impl Host {
-    pub fn from_env(env: &BTreeMap<String, String>) -> Option<Host> {
-        let read = |name: &str| env.get(name).cloned();
-        let host = Host {
-            term_program: read("TERM_PROGRAM"),
-            wt_session: read("WT_SESSION"),
-            wt_profile_id: read("WT_PROFILE_ID"),
-            vscode_pid: read("VSCODE_PID"),
-            tmux: read("TMUX"),
-            tmux_pane: read("TMUX_PANE"),
-            kitty_window_id: read("KITTY_WINDOW_ID"),
-            wezterm_pane: read("WEZTERM_PANE"),
-            wsl_distro_name: read("WSL_DISTRO_NAME"),
-        };
-        (host != Host::default()).then_some(host)
-    }
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Process {

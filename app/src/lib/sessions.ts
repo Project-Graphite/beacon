@@ -80,7 +80,6 @@ const SESSION_DEFAULTS = {
   editor: null,
   usage: null,
   mcp_request: null,
-  host: null,
   prompts: [],
   task_current: null,
   step_current: null,
@@ -198,10 +197,6 @@ export function summaryParts(sessions: Session[], queue: QueuePlace | null = nul
     { kind: 'working' as const, count: working, text: 'working' },
     { kind: 'request' as const, count: queue && queue.total > 1 ? queue.position : 0, text: `of ${queue?.total} requests` },
   ].filter((part) => part.count > 0);
-}
-
-export function summary(sessions: Session[], queue: QueuePlace | null = null): string {
-  return summaryParts(sessions, queue).map(({ count, text }) => `${count} ${text}`).join(' · ') || 'All quiet';
 }
 
 export function rowLine(session: Session): RowLine {

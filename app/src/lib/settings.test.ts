@@ -6,7 +6,6 @@ import {
   avoidedLabel,
   behaviourSummary,
   CLEAR_CHOICES,
-  commandMissing,
   displayLabel,
   hooksButtons,
   overlaySummary,
@@ -104,12 +103,6 @@ test('the segmented values read as short spans', () => {
   assert.equal(percent(0.35), '35%');
 });
 
-test('only a missing command counts as missing', () => {
-  assert.equal(commandMissing('Command preview_attention not found'), true);
-  assert.equal(commandMissing('cannot play the preview'), false);
-  assert.equal(commandMissing(new Error('Command preview_attention not found')), false);
-});
-
 const INSTALL_PLAN = `Settings: C:\\t\\claude\\settings.json
 Helper:   C:\\b\\beacon-hook.exe
   copied to C:\\t\\home\\bin\\beacon-hook.exe
@@ -185,9 +178,9 @@ test('pinning while Claude is active is off by default and every other default i
 });
 
 const DISPLAYS: OverlayDisplay[] = [
-  { id: 'a', name: 'XG27AQDMES', width: 2560, height: 1440, primary: true, target: false, avoided: true },
-  { id: 'b', name: '24M2N3200', width: 1080, height: 1920, primary: false, target: false, avoided: false },
-  { id: 'c', name: 'Display 3', width: 1920, height: 464, primary: false, target: true, avoided: false },
+  { id: 'a', name: 'XG27AQDMES', width: 2560, height: 1440, target: false, avoided: true },
+  { id: 'b', name: '24M2N3200', width: 1080, height: 1920, target: false, avoided: false },
+  { id: 'c', name: 'Display 3', width: 1920, height: 464, target: true, avoided: false },
 ];
 
 test('closed sections sum up their current values on one line', () => {

@@ -28,52 +28,15 @@ use feed::Feed;
 use shell::{Action, Shell};
 use tauri::{Manager, RunEvent, WindowEvent};
 
-#[derive(Debug)]
-struct Options {
-    tray_only: bool,
-    open_panel: bool,
-    list_displays: bool,
-}
-
-const TOAST_ACTIVATED_ARGS: [&str; 2] = ["-toastactivated", "-embedding"];
-
-fn options() -> Result<Options, String> {
-    parse_options(std::env::args().skip(1))
-}
-
-fn parse_options(arguments: impl Iterator<Item = String>) -> Result<Options, String> {
-    let mut options = Options {
-        tray_only: false,
-        open_panel: false,
-        list_displays: false,
-    };
-    for argument in arguments {
-        match argument.as_str() {
-            "--tray-only" => options.tray_only = true,
-            "--open-panel" => options.open_panel = true,
-            "--list-displays" => options.list_displays = true,
-            BACKGROUND_ARG => {}
-            other if TOAST_ACTIVATED_ARGS.contains(&other.to_ascii_lowercase().as_str()) => {
-                options.open_panel = true;
-            }
-            other => {
-                return Err(format!(
-                    "unknown option {other}; expected --tray-only, --open-panel, --background or --list-displays"
-                ));
-            }
-        }
+fn parse_options(mut arguments: impl Iterator<Item = String>) -> Result<(), String> {
+    match arguments.find(|argument| argument != BACKGROUND_ARG) {
+        Some(other) => Err(format!("unknown option {other}; expected {BACKGROUND_ARG}")),
+        None => Ok(()),
     }
-    Ok(options)
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let options = options()?;
-    if options.list_displays {
-        for line in displays::listing(&platform::monitors()) {
-            println!("{line}");
-        }
-        return Ok(());
-    }
+    parse_options(std::env::args().skip(1))?;
     let feed = Feed::new(
         beacon_core::home_dir()
             .ok_or("cannot locate the Beacon home: set BEACON_HOME or LOCALAPPDATA")?,
@@ -147,8 +110,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         })
         .setup(move |app| {
             let handle = app.handle().clone();
-            let pill_shown = !options.tray_only;
-            platform::pill::create(feed.home.clone(), pill_shown, |event| {
+            platform::pill::create(feed.home.clone(), |event| {
                 shell::dispatch(Action::Pill(event))
             })?;
             let tray = tray::build(&handle, feed.home.clone())?;
@@ -172,11 +134,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 move |snapshot| shell::post(&publisher, Action::Snapshot(snapshot)),
                 move |notice| shell::post(&notifier, Action::Notice(notice)),
             )?;
-            shell::dispatch(if options.open_panel {
-                Action::OpenPanel
-            } else {
-                Action::Recheck
-            });
+            shell::dispatch(Action::Recheck);
             Ok(())
         })
         .build(tauri::generate_context!())?
@@ -196,7 +154,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeSet;
 
-    fn parsed(arguments: &[&str]) -> Result<Options, String> {
+    fn parsed(arguments: &[&str]) -> Result<(), String> {
         parse_options(arguments.iter().map(|argument| argument.to_string()))
     }
 
@@ -231,17 +189,8 @@ mod tests {
     }
 
     #[test]
-    fn toast_activation_arguments_open_the_panel_instead_of_failing() {
-        for argument in ["-ToastActivated", "-toastactivated", "-Embedding"] {
-            assert!(parsed(&[argument]).unwrap().open_panel, "{argument}");
-        }
-    }
-
-    #[test]
     fn known_options_still_parse_and_unknown_ones_still_fail() {
-        let options = parsed(&["--tray-only", "--background"]).unwrap();
-        assert!(options.tray_only && !options.open_panel && !options.list_displays);
-        assert!(parsed(&["--list-displays"]).unwrap().list_displays);
+        parsed(&["--background"]).unwrap();
         assert!(
             parsed(&["--wat"])
                 .unwrap_err()
