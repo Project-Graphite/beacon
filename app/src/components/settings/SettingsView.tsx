@@ -458,14 +458,14 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
         </SettingsRow>
       </SettingsSection>
       <AccountsSection open={openParts.includes('accounts')} onToggle={() => onToggle('accounts')} />
-      <SettingsSection label="Session integrations" summary="Claude Code, Codex, Antigravity, Copilot" {...section('hooks')}>
+      <SettingsSection label="Session integrations" summary="Claude Code, Codex, Antigravity, GitHub Copilot" {...section('hooks')}>
         <div className="mx-3 rounded-field border border-line-soft">
           {(Object.keys(PROVIDER_LABELS) as BuiltInProvider[]).map((provider) => (
             <HooksSection key={provider} provider={provider} {...section(provider)} />
           ))}
         </div>
         <p className="px-4 pt-3 text-secondary text-muted">
-          For another local agent, send its lifecycle events with <code>beacon track</code>. Run <code>beacon help</code> for the format.
+          For another local agent, send its lifecycle events with <code>beacon.exe track</code>. For the format, run <code>beacon.exe help</code> in <code>%LOCALAPPDATA%\Beacon\app</code>.
         </p>
       </SettingsSection>
       <SettingsSection label="About" summary={info ? `Beacon ${info.version}` : ''} {...section('about')}>

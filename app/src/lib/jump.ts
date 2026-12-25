@@ -2,7 +2,7 @@ import type { JumpOutcome } from '../beacon';
 
 const FLASHED = 'Windows blocked the focus change; the taskbar button is flashing.';
 const NO_WINDOW = 'No window found for this session.';
-const NOT_PREFILLED = 'The window is focused but the session did not open with the text; it is still in the box.';
+const NOT_PREFILLED = 'VS Code is in front, but the session did not open with your text.';
 const ON_CLIPBOARD = 'The text is on your clipboard. If VS Code says the session is already open, paste it into the session.';
 const AMBIGUOUS = 'Several windows matched; this may be the wrong one.';
 

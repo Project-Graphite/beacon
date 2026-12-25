@@ -37,7 +37,7 @@ test('a flash, a missing window or an ambiguous match is reported and is no succ
 
 test('a prefill succeeds only when the session link opened', () => {
   assert.deepEqual(jumpReport(outcome({}), true), {
-    notice: 'The window is focused but the session did not open with the text; it is still in the box.',
+    notice: 'VS Code is in front, but the session did not open with your text.',
     succeeded: false,
   });
 });
@@ -47,7 +47,7 @@ test('a prefill always says the text is on the clipboard and leaves the box fill
     'The text is on your clipboard. If VS Code says the session is already open, paste it into the session.';
   assert.deepEqual(prefillReport(outcome({ link_opened: true })), { notice: onClipboard, succeeded: false });
   assert.deepEqual(prefillReport(outcome({})), {
-    notice: `The window is focused but the session did not open with the text; it is still in the box. ${onClipboard}`,
+    notice: `VS Code is in front, but the session did not open with your text. ${onClipboard}`,
     succeeded: false,
   });
 });

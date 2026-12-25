@@ -99,7 +99,7 @@ Where notifications show, how long they stay and whether they cover full-screen 
 
 `quit_when_idle_minutes` applies when a session launched the app: Beacon quits after that long without a live session.
 
-The **Login** start mode writes the `Beacon` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The settings that change the start mode apply only to an installed copy, not to a build run from a `target` folder.
+The **When I sign in to Windows** start mode writes the `Beacon` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The settings that change the start mode apply only to an installed copy, not to a build run from a `target` folder.
 
 ## Away alerts settings
 
