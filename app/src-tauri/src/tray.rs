@@ -1,14 +1,8 @@
-use crate::displays::{
-    self, AVOID, CORNER, DisplayMenu, EDGE, MenuEntry, SHOW_ON, STYLE, corner, edge, find_key,
-    style,
-};
 use crate::feed;
 use crate::geometry::Rect;
 use crate::model::{TrayState, tooltip, tray_state};
-use crate::platform::{self, pill, theme, tray_icon_size};
-use crate::positions::{
-    self, OverlaySize, PillBackground, Style, UiSettings, UiSettingsChange, Visibility,
-};
+use crate::platform::{theme, tray_icon_size};
+use crate::positions::{self, UiSettings, UiSettingsChange};
 use crate::raster::render_tray;
 use crate::shell::{self, Action};
 use crate::usage_limits::{UsageLevel, tint};
@@ -22,32 +16,10 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Wry};
 
 const SNOOZE: &str = "snooze";
-const VISIBILITY: &str = "visibility";
-const SIZE: &str = "size";
-const BACKGROUND: &str = "pill-background";
 const SNOOZE_MINUTES: [(u64, &str); 3] = [
     (5, "Snooze for 5 minutes"),
     (15, "Snooze for 15 minutes"),
     (60, "Snooze for 1 hour"),
-];
-const VISIBILITIES: [(Visibility, &str, &str); 4] = [
-    (Visibility::Always, "always", "Always"),
-    (Visibility::Active, "active", "While sessions are active"),
-    (
-        Visibility::Attention,
-        "attention",
-        "Only when a session needs you",
-    ),
-    (Visibility::Never, "never", "Never"),
-];
-const SIZES: [(OverlaySize, &str, &str); 3] = [
-    (OverlaySize::Small, "small", "Small"),
-    (OverlaySize::Medium, "medium", "Medium"),
-    (OverlaySize::Large, "large", "Large"),
-];
-const BACKGROUNDS: [(PillBackground, &str, &str); 2] = [
-    (PillBackground::Solid, "solid", "Solid"),
-    (PillBackground::Clear, "none", "None"),
 ];
 
 type Item = Box<dyn IsMenuItem<Wry>>;
@@ -69,31 +41,6 @@ fn image(state: TrayState, tint: Option<UsageLevel>) -> Image<'static> {
         size as u32,
         size as u32,
     )
-}
-
-fn display_menu(home: &Path) -> DisplayMenu {
-    displays::menu(
-        &platform::monitors(),
-        &positions::display_choice(home),
-        positions::style(home),
-    )
-    .checking(pill::position())
-}
-
-fn choices<T: Copy + PartialEq>(
-    kind: &str,
-    table: &[(T, &str, &str)],
-    current: T,
-) -> Vec<MenuEntry> {
-    table
-        .iter()
-        .map(|(value, key, label)| MenuEntry {
-            id: format!("{kind}:{key}"),
-            label: label.to_string(),
-            checked: Some(*value == current),
-            enabled: true,
-        })
-        .collect()
 }
 
 fn plain(app: &AppHandle, id: &str, label: &str, enabled: bool) -> tauri::Result<Item> {
@@ -132,62 +79,14 @@ fn submenu(app: &AppHandle, title: &str, items: Vec<Item>) -> tauri::Result<Item
     Ok(Box::new(Submenu::with_items(app, title, true, &items)?))
 }
 
-fn entries(app: &AppHandle, title: &str, entries: &[MenuEntry]) -> tauri::Result<Item> {
-    submenu(
-        app,
-        title,
-        entries
-            .iter()
-            .map(|entry| match entry.checked {
-                Some(checked) => checkable(app, &entry.id, &entry.label, entry.enabled, checked),
-                None => plain(app, &entry.id, &entry.label, entry.enabled),
-            })
-            .collect::<tauri::Result<_>>()?,
-    )
-}
-
 fn menu(app: &AppHandle, home: &Path, snoozed: bool, finished: usize) -> tauri::Result<Menu<Wry>> {
     let settings = positions::ui_settings(home);
-    let displays = display_menu(home);
     let mut snooze = SNOOZE_MINUTES
         .iter()
         .map(|(minutes, label)| plain(app, &format!("{SNOOZE}:{minutes}"), label, true))
         .collect::<tauri::Result<Vec<_>>>()?;
     snooze.push(separator(app)?);
     snooze.push(plain(app, "end-snooze", "End snooze", snoozed)?);
-    let mut overlay = vec![entries(app, "Style", &displays.style)?];
-    if positions::style(home) == Style::Pill {
-        overlay.push(entries(
-            app,
-            "Pill background",
-            &choices(BACKGROUND, &BACKGROUNDS, settings.pill_background),
-        )?);
-    }
-    overlay.extend([
-        entries(
-            app,
-            "Show it",
-            &choices(VISIBILITY, &VISIBILITIES, settings.visibility),
-        )?,
-        entries(app, "Size", &choices(SIZE, &SIZES, settings.size))?,
-        entries(app, "Display", &displays.show_on)?,
-        entries(app, "Never show on", &displays.never_show_on)?,
-        entries(app, "Position", &displays.position)?,
-        checkable(
-            app,
-            "reveal-on-hover",
-            "Reveal on hover",
-            true,
-            settings.reveal_on_hover,
-        )?,
-        checkable(
-            app,
-            "open-on-hover",
-            "Open panel on hover",
-            true,
-            settings.open_on_hover,
-        )?,
-    ]);
     let attention = vec![
         checkable(
             app,
@@ -216,7 +115,6 @@ fn menu(app: &AppHandle, home: &Path, snoozed: bool, finished: usize) -> tauri::
         separator(app)?,
         submenu(app, "Snooze", snooze)?,
         separator(app)?,
-        submenu(app, "Overlay", overlay)?,
         submenu(app, "Attention", attention)?,
         separator(app)?,
         plain(app, "settings", "Settings…", true)?,
@@ -260,11 +158,6 @@ pub fn build(app: &AppHandle, home: PathBuf) -> tauri::Result<Tray> {
 pub fn menu_settings_changed(before: &UiSettings, after: &UiSettings) -> bool {
     let shown = |settings: &UiSettings| {
         (
-            settings.pill_background,
-            settings.visibility,
-            settings.size,
-            settings.reveal_on_hover,
-            settings.open_on_hover,
             settings.toasts_enabled,
             settings.toast_on_finished,
             settings.sounds_enabled,
@@ -277,14 +170,6 @@ fn flipped(home: &Path, id: &str) -> Option<UiSettingsChange> {
     let current = positions::ui_settings(home);
     let change = UiSettingsChange::default();
     Some(match id {
-        "reveal-on-hover" => UiSettingsChange {
-            reveal_on_hover: Some(!current.reveal_on_hover),
-            ..change
-        },
-        "open-on-hover" => UiSettingsChange {
-            open_on_hover: Some(!current.open_on_hover),
-            ..change
-        },
         "notifications" => UiSettingsChange {
             toasts_enabled: Some(!current.toasts_enabled),
             ..change
@@ -301,25 +186,6 @@ fn flipped(home: &Path, id: &str) -> Option<UiSettingsChange> {
     })
 }
 
-fn chosen(kind: &str, key: &str) -> Option<UiSettingsChange> {
-    let change = UiSettingsChange::default();
-    match kind {
-        VISIBILITY => find_key(&VISIBILITIES, key).map(|visibility| UiSettingsChange {
-            visibility: Some(visibility),
-            ..change
-        }),
-        SIZE => find_key(&SIZES, key).map(|size| UiSettingsChange {
-            size: Some(size),
-            ..change
-        }),
-        BACKGROUND => find_key(&BACKGROUNDS, key).map(|background| UiSettingsChange {
-            pill_background: Some(background),
-            ..change
-        }),
-        _ => None,
-    }
-}
-
 fn handle_menu(app: &AppHandle, home: &Path, event: MenuEvent) {
     let id = event.id().as_ref();
     match id {
@@ -332,42 +198,17 @@ fn handle_menu(app: &AppHandle, home: &Path, event: MenuEvent) {
             if let Some(change) = flipped(home, id) {
                 return shell::post(app, Action::ChangeSettings(change));
             }
-            let Some((kind, key)) = id.split_once(':') else {
-                return;
-            };
-            if let Some(change) = chosen(kind, key) {
-                return shell::post(app, Action::ChangeSettings(change));
-            }
-            match kind {
-                SNOOZE => {
-                    if let Ok(minutes) = key.parse() {
-                        feed::send(
-                            home.to_path_buf(),
-                            Request::Snooze {
-                                session_id: None,
-                                minutes,
-                            },
-                        );
-                    }
-                }
-                SHOW_ON => shell::post(app, Action::ShowOn(key.to_string())),
-                AVOID => shell::post(app, Action::ToggleAvoided(key.to_string())),
-                CORNER => {
-                    if let Some(corner) = corner(key) {
-                        shell::post(app, Action::MoveToCorner(corner));
-                    }
-                }
-                EDGE => {
-                    if let Some(edge) = edge(key) {
-                        shell::post(app, Action::MoveToEdge(edge));
-                    }
-                }
-                STYLE => {
-                    if let Some(style) = style(key) {
-                        shell::post(app, Action::SetStyle(style));
-                    }
-                }
-                _ => {}
+            if let Some(minutes) = id
+                .strip_prefix(SNOOZE)
+                .and_then(|minutes| minutes.strip_prefix(':')?.parse().ok())
+            {
+                feed::send(
+                    home.to_path_buf(),
+                    Request::Snooze {
+                        session_id: None,
+                        minutes,
+                    },
+                );
             }
         }
     }
@@ -447,26 +288,18 @@ mod tests {
     #[test]
     fn a_checkable_item_flips_the_current_value_of_its_setting() {
         let home = home("flip");
-        let change = flipped(&home, "reveal-on-hover").unwrap();
-        assert_eq!(change.reveal_on_hover, Some(false));
+        let change = flipped(&home, "notifications").unwrap();
+        assert_eq!(change.toasts_enabled, Some(false));
         positions::save_ui_settings(&home, change).unwrap();
         assert_eq!(
-            flipped(&home, "reveal-on-hover").unwrap().reveal_on_hover,
-            Some(true)
-        );
-        assert_eq!(
             flipped(&home, "notifications").unwrap().toasts_enabled,
-            Some(false)
+            Some(true)
         );
         assert_eq!(
             flipped(&home, "also-finished").unwrap().toast_on_finished,
             Some(false)
         );
         assert_eq!(flipped(&home, "sounds").unwrap().sounds_enabled, Some(true));
-        assert_eq!(
-            flipped(&home, "open-on-hover").unwrap().open_on_hover,
-            Some(false)
-        );
         assert!(flipped(&home, "quit").is_none());
         std::fs::remove_dir_all(&home).unwrap();
     }
@@ -482,51 +315,10 @@ mod tests {
         assert!(changed(
             |settings| settings.sounds_enabled = !settings.sounds_enabled
         ));
-        assert!(changed(|settings| settings.visibility = Visibility::Never));
-        assert!(changed(|settings| settings.size = OverlaySize::Large));
         assert!(!changed(|settings| settings.idle_opacity = 0.2));
         assert!(!changed(
             |settings| settings.hotkey = "Ctrl+Alt+K".to_string()
         ));
         assert!(!changed(|settings| settings.quit_when_idle_minutes = 99));
-    }
-
-    #[test]
-    fn a_choice_maps_to_one_setting_and_unknown_keys_to_none() {
-        assert_eq!(
-            chosen(VISIBILITY, "attention").unwrap().visibility,
-            Some(Visibility::Attention)
-        );
-        assert_eq!(
-            chosen(SIZE, "large").unwrap().size,
-            Some(OverlaySize::Large)
-        );
-        assert_eq!(
-            chosen(BACKGROUND, "none").unwrap().pill_background,
-            Some(PillBackground::Clear)
-        );
-        assert!(chosen(SIZE, "huge").is_none());
-        assert!(chosen("colour", "red").is_none());
-    }
-
-    #[test]
-    fn the_choices_check_exactly_the_current_value() {
-        let entries = choices(VISIBILITY, &VISIBILITIES, Visibility::Active);
-        assert_eq!(
-            entries
-                .iter()
-                .map(|entry| (entry.id.as_str(), entry.label.as_str(), entry.checked))
-                .collect::<Vec<_>>(),
-            [
-                ("visibility:always", "Always", Some(false)),
-                ("visibility:active", "While sessions are active", Some(true)),
-                (
-                    "visibility:attention",
-                    "Only when a session needs you",
-                    Some(false)
-                ),
-                ("visibility:never", "Never", Some(false)),
-            ]
-        );
     }
 }

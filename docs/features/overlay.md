@@ -52,7 +52,7 @@ When a session needs the user, the overlay shows the **Attention** style:
 
 ## Tray icon
 
-The tray icon summarises the state of all sessions, shows a tooltip, and is tinted when Claude Code usage is near a limit. Its menu mirrors the overlay settings; see [Configuration](../configuration.md#tray-menu).
+The tray icon summarises the state of all sessions, shows a tooltip, and is tinted when Claude Code usage is near a limit. [Configuration](../configuration.md#tray-menu) lists what its menu holds.
 
 ## Startup and exit
 

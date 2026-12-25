@@ -4,29 +4,18 @@ use crate::geometry::{
 use crate::positions::{Style, lenient, lenient_list};
 use serde::{Deserialize, Serialize};
 
-pub const SHOW_ON: &str = "show-on";
-pub const AVOID: &str = "avoid";
-pub const CORNER: &str = "corner";
-pub const EDGE: &str = "edge";
-pub const STYLE: &str = "style";
-
-const CORNERS: [(Corner, &str, &str); 4] = [
-    (Corner::TopLeft, "top-left", "Top left"),
-    (Corner::TopRight, "top-right", "Top right"),
-    (Corner::BottomLeft, "bottom-left", "Bottom left"),
-    (Corner::BottomRight, "bottom-right", "Bottom right"),
+const CORNERS: [(Corner, &str); 4] = [
+    (Corner::TopLeft, "top-left"),
+    (Corner::TopRight, "top-right"),
+    (Corner::BottomLeft, "bottom-left"),
+    (Corner::BottomRight, "bottom-right"),
 ];
 
-const EDGES: [(Edge, &str, &str); 4] = [
-    (Edge::Left, "left", "Left edge"),
-    (Edge::Right, "right", "Right edge"),
-    (Edge::Top, "top", "Top edge"),
-    (Edge::Bottom, "bottom", "Bottom edge"),
-];
-
-const STYLES: [(Style, &str, &str); 2] = [
-    (Style::Tab, "tab", "Edge tab"),
-    (Style::Pill, "pill", "Pill"),
+const EDGES: [(Edge, &str); 4] = [
+    (Edge::Left, "left"),
+    (Edge::Right, "right"),
+    (Edge::Top, "top"),
+    (Edge::Bottom, "bottom"),
 ];
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -43,22 +32,6 @@ pub struct DisplayChoice {
         deserialize_with = "lenient_list"
     )]
     pub avoid_displays: Vec<String>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MenuEntry {
-    pub id: String,
-    pub label: String,
-    pub checked: Option<bool>,
-    pub enabled: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DisplayMenu {
-    pub show_on: Vec<MenuEntry>,
-    pub never_show_on: Vec<MenuEntry>,
-    pub position: Vec<MenuEntry>,
-    pub style: Vec<MenuEntry>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -82,16 +55,6 @@ pub struct Overlay {
     pub style: Style,
     pub position: Option<&'static str>,
     pub displays: Vec<OverlayDisplay>,
-}
-
-impl DisplayMenu {
-    pub fn checking(mut self, current: Option<Position>) -> DisplayMenu {
-        for entry in &mut self.position {
-            let listed = entry.id.split_once(':').and_then(|(_, key)| position(key));
-            entry.checked = Some(listed.is_some() && listed == current);
-        }
-        self
-    }
 }
 
 impl DisplayChoice {
@@ -155,36 +118,24 @@ pub fn dock<'a>(
     ))
 }
 
-pub fn find_key<T: Copy>(entries: &[(T, &str, &str)], key: &str) -> Option<T> {
+fn find_key<T: Copy>(entries: &[(T, &str)], key: &str) -> Option<T> {
     entries
         .iter()
-        .find(|(_, name, _)| *name == key)
-        .map(|(value, _, _)| *value)
-}
-
-pub fn corner(key: &str) -> Option<Corner> {
-    find_key(&CORNERS, key)
-}
-
-pub fn edge(key: &str) -> Option<Edge> {
-    find_key(&EDGES, key)
-}
-
-pub fn style(key: &str) -> Option<Style> {
-    find_key(&STYLES, key)
+        .find(|(_, name)| *name == key)
+        .map(|(value, _)| *value)
 }
 
 pub fn position(key: &str) -> Option<Position> {
-    edge(key)
+    find_key(&EDGES, key)
         .map(Position::Edge)
-        .or_else(|| corner(key).map(Position::Corner))
+        .or_else(|| find_key(&CORNERS, key).map(Position::Corner))
 }
 
-fn key_of<T: PartialEq>(entries: &[(T, &'static str, &str)], value: T) -> &'static str {
+fn key_of<T: PartialEq>(entries: &[(T, &'static str)], value: T) -> &'static str {
     entries
         .iter()
-        .find(|(each, _, _)| *each == value)
-        .map_or("", |(_, key, _)| *key)
+        .find(|(each, _)| *each == value)
+        .map_or("", |(_, key)| *key)
 }
 
 pub fn overlay(
@@ -209,64 +160,6 @@ pub fn overlay(
                 height: monitor.bounds.height(),
                 target: target.is_some_and(|target| target.id == monitor.id),
                 avoided: choice.avoids(monitor),
-            })
-            .collect(),
-    }
-}
-
-fn label(monitor: &Monitor) -> String {
-    format!(
-        "{} ({}x{}{})",
-        monitor.name,
-        monitor.bounds.width(),
-        monitor.bounds.height(),
-        if monitor.primary { ", primary" } else { "" }
-    )
-}
-
-pub fn menu(monitors: &[Monitor], choice: &DisplayChoice, style: Style) -> DisplayMenu {
-    let target = target(monitors, choice);
-    let entries = |kind: &str, checked: &dyn Fn(&Monitor) -> bool| -> Vec<MenuEntry> {
-        monitors
-            .iter()
-            .map(|monitor| MenuEntry {
-                id: format!("{kind}:{}", monitor.id),
-                label: label(monitor),
-                checked: Some(checked(monitor)),
-                enabled: true,
-            })
-            .collect()
-    };
-    DisplayMenu {
-        show_on: entries(SHOW_ON, &|monitor| {
-            target.is_some_and(|target| target.id == monitor.id)
-        }),
-        never_show_on: entries(AVOID, &|monitor| choice.avoids(monitor)),
-        position: match style {
-            Style::Tab => EDGES
-                .iter()
-                .map(|(_, key, label)| (EDGE, *key, *label))
-                .collect::<Vec<_>>(),
-            Style::Pill => CORNERS
-                .iter()
-                .map(|(_, key, label)| (CORNER, *key, *label))
-                .collect(),
-        }
-        .into_iter()
-        .map(|(kind, key, label)| MenuEntry {
-            id: format!("{kind}:{key}"),
-            label: label.to_string(),
-            checked: None,
-            enabled: target.is_some(),
-        })
-        .collect(),
-        style: STYLES
-            .iter()
-            .map(|(value, key, label)| MenuEntry {
-                id: format!("{STYLE}:{key}"),
-                label: label.to_string(),
-                checked: Some(*value == style),
-                enabled: true,
             })
             .collect(),
     }
@@ -336,97 +229,6 @@ mod tests {
     }
 
     #[test]
-    fn corners_are_found_by_their_menu_key() {
-        assert_eq!(corner("bottom-left"), Some(Corner::BottomLeft));
-        assert_eq!(corner("middle"), None);
-    }
-
-    #[test]
-    fn the_menu_labels_each_display_and_checks_the_target_and_the_avoided() {
-        let menu = menu(&desk(), &choice(Some("philips"), &["oled"]), Style::Pill);
-        let entry = |id: &str, label: &str, checked: Option<bool>, enabled: bool| MenuEntry {
-            id: id.to_string(),
-            label: label.to_string(),
-            checked,
-            enabled,
-        };
-        assert_eq!(
-            menu.show_on,
-            vec![
-                entry(
-                    "show-on:oled",
-                    "oled (2560x1440, primary)",
-                    Some(false),
-                    true
-                ),
-                entry("show-on:philips", "philips (1080x1920)", Some(true), true),
-                entry("show-on:bar", "bar (1920x464)", Some(false), true),
-            ]
-        );
-        assert_eq!(
-            menu.never_show_on,
-            vec![
-                entry("avoid:oled", "oled (2560x1440, primary)", Some(true), true),
-                entry("avoid:philips", "philips (1080x1920)", Some(false), true),
-                entry("avoid:bar", "bar (1920x464)", Some(false), true),
-            ]
-        );
-        assert_eq!(
-            menu.position,
-            vec![
-                entry("corner:top-left", "Top left", None, true),
-                entry("corner:top-right", "Top right", None, true),
-                entry("corner:bottom-left", "Bottom left", None, true),
-                entry("corner:bottom-right", "Bottom right", None, true),
-            ]
-        );
-    }
-
-    #[test]
-    fn the_current_position_is_checked_among_the_edges_or_the_corners() {
-        let checked = |menu: DisplayMenu| -> Vec<Option<bool>> {
-            menu.position.iter().map(|entry| entry.checked).collect()
-        };
-        let pill = menu(&desk(), &choice(None, &[]), Style::Pill);
-        assert_eq!(
-            checked(
-                pill.clone()
-                    .checking(Some(Position::Corner(Corner::BottomLeft)))
-            ),
-            [Some(false), Some(false), Some(true), Some(false)]
-        );
-        assert_eq!(
-            checked(pill.checking(Some(Position::Edge(Edge::Left)))),
-            [Some(false); 4]
-        );
-        let tab = menu(&desk(), &choice(None, &[]), Style::Tab);
-        assert_eq!(
-            checked(tab.checking(Some(Position::Edge(Edge::Top)))),
-            [Some(false), Some(false), Some(true), Some(false)]
-        );
-    }
-
-    #[test]
-    fn without_a_target_nothing_is_shown_on_and_positions_are_disabled() {
-        let menu = menu(
-            &desk(),
-            &choice(None, &["oled", "philips", "bar"]),
-            Style::Pill,
-        );
-        assert!(
-            menu.show_on
-                .iter()
-                .all(|entry| entry.checked == Some(false))
-        );
-        assert!(
-            menu.never_show_on
-                .iter()
-                .all(|entry| entry.checked == Some(true))
-        );
-        assert!(menu.position.iter().all(|entry| !entry.enabled));
-    }
-
-    #[test]
     fn a_released_tab_slides_redocks_moves_display_or_is_undone() {
         let monitors = owner_desk();
         let philips = &monitors[1];
@@ -446,30 +248,6 @@ mod tests {
             docked((2500, 720), &choice(Some("philips"), &["oled"])),
             None
         );
-    }
-
-    #[test]
-    fn the_tab_style_offers_edges_and_checks_the_active_style() {
-        let menu = menu(&desk(), &choice(None, &[]), Style::Tab);
-        let ids = |entries: &[MenuEntry]| -> Vec<String> {
-            entries.iter().map(|entry| entry.id.clone()).collect()
-        };
-        assert_eq!(
-            ids(&menu.position),
-            ["edge:left", "edge:right", "edge:top", "edge:bottom"]
-        );
-        assert_eq!(menu.position[0].label, "Left edge");
-        assert_eq!(ids(&menu.style), ["style:tab", "style:pill"]);
-        assert_eq!(
-            menu.style
-                .iter()
-                .map(|entry| entry.checked)
-                .collect::<Vec<_>>(),
-            [Some(true), Some(false)]
-        );
-        assert_eq!(edge("bottom"), Some(Edge::Bottom));
-        assert_eq!(style("pill"), Some(Style::Pill));
-        assert_eq!(style("square"), None);
     }
 
     #[test]

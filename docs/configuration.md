@@ -115,4 +115,4 @@ Stored in `away.json`. See [Away alerts](features/away-alerts.md).
 
 ## Tray menu
 
-The tray menu holds **Open Beacon**, **Acknowledge finished (N)**, **Snooze** (5 minutes, 15 minutes, 1 hour, **End snooze**), **Overlay** (Style, Pill background for the pill, Show it, Size, Display, Never show on, Position, Reveal on hover, Open panel on hover), **Attention** (Notifications, Also when finished, Sounds), **Settings...** and **Quit Beacon**. Its entries change the same `ui.json` settings as the panel.
+The tray menu holds **Open Beacon**, **Acknowledge finished (N)**, **Snooze** (5 minutes, 15 minutes, 1 hour, **End snooze**), **Attention** (Notifications, Also when finished, Sounds), **Settings...** and **Quit Beacon**. Its entries change the same `ui.json` settings as the panel.
