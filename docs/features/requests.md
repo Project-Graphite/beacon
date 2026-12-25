@@ -11,7 +11,7 @@ Requests are available for Claude Code sessions only. Beacon holds the hook unti
 | **Allow** | Allows the tool call once. |
 | **Deny** | Denies the tool call. |
 | **Deny with message** | Denies the tool call and sends the typed message to the session. |
-| **Deny and stop** (under **More**) | Denies the tool call and stops the session's turn. |
+| **Deny and stop Claude** (under **More**) | Denies the tool call and stops the session's turn. |
 | **Always allow...** | Allows the call and saves an ordinary Claude Code permission rule. |
 
 **Always allow...** offers a rule in the form `Tool` or `Tool(specifier)` and a destination: **This session**, **This project, only me** (`localSettings`), **This project, shared** (`projectSettings`) or **All my projects** (`userSettings`). Beacon keeps no permission rules of its own; the rules live in Claude Code's settings.

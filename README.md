@@ -13,7 +13,7 @@ keeps a small pill on the screen that says who is waiting, with a panel behind i
 Code.
 
 <p align="center">
-  <img src=".images/faces.png" width="800" alt="Six square faces, one for each state: working, needs you, finished, idle, gone quiet and error">
+  <img src=".images/faces.png" width="800" alt="Six square faces, one for each state: working, needs you, finished, idle, stalled and error">
 </p>
 
 In the panel, each session has a face that shows what it is doing. I look at that list all day and wanted it to
