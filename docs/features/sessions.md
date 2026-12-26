@@ -15,7 +15,7 @@ A session is one run of a connected app that Beacon tracks from its hook events,
 | `done` | The turn finished. |
 | `error` | The turn stopped with an API error. |
 | `idle` | The session is open and not running a turn. |
-| `stalled` | A working session showed no transcript growth and no event for the **Stalled after** time. |
+| `stalled` | A working session showed no transcript growth and no event for the **Stalled after** time. A session that finished its turn and only waits for its own background tasks stays `working`. |
 | `ended` | The session closed. |
 
 The four `needs_*` states need an answer. `needs_*`, `error`, `stalled` and `done` raise attention (an alert) unless the session is snoozed, hidden, acknowledged or [in view](#sessions-in-view). An [unattended session](#unattended-sessions) raises attention only in the `needs_*` states.

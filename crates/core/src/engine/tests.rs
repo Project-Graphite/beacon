@@ -1796,6 +1796,21 @@ fn working_sessions_stall_only_when_quiet_and_the_transcript_is_unchanged() {
 }
 
 #[test]
+fn a_session_that_waits_for_its_background_work_does_not_stall() {
+    let mut fixture = fixture();
+    fixture.send(&custom("Stop", json!({"background_tasks": [{"id": "t"}]})));
+    let start = fixture.session().last_event_ms;
+    fixture.engine.check_stalls(start);
+    fixture.engine.check_stalls(start + 60 * 60_000);
+    assert_eq!(fixture.state(), SessionState::Working);
+    fixture.send(USER_PROMPT_SUBMIT);
+    let start = fixture.session().last_event_ms;
+    fixture.engine.check_stalls(start);
+    fixture.engine.check_stalls(start + 60 * 60_000);
+    assert_eq!(fixture.state(), SessionState::Stalled);
+}
+
+#[test]
 fn a_session_with_a_running_tool_does_not_stall() {
     let mut fixture = fixture();
     fixture.send(PRE_TOOL_USE);
