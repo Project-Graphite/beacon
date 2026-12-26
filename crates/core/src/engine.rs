@@ -1683,7 +1683,9 @@ impl Engine {
         let stall_ms = self.config.stall_minutes.saturating_mul(60_000);
         let mut stalled = Vec::new();
         for session in self.sessions.values().filter(|session| {
-            session.state == SessionState::Working && session.step_current.is_none()
+            session.state == SessionState::Working
+                && session.step_current.is_none()
+                && session.overlays.background_tasks == 0
         }) {
             let runtime = self.runtime.entry(session.session_id.clone()).or_default();
             let transcript_len = session
