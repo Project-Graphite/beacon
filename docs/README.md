@@ -19,7 +19,7 @@ Beacon is a Windows tray app and overlay that lists every running Claude Code, C
 | Platform | Windows 11 |
 | Stack | Rust workspace (`beacon-protocol`, `beacon-hook`, `beacon-core`, `beacon-cli`), Tauri 2 host, React 19 and TypeScript panel |
 | Licence | MIT |
-| Status | Version 0.3.1; the installer is not code-signed |
+| Status | Version 1.0.0; the installer is not code-signed |
 | Release downloads | [Beacon releases](https://github.com/Project-Graphite/beacon/releases) |
 | Source | [github.com/Project-Graphite/beacon](https://github.com/Project-Graphite/beacon) |
 
