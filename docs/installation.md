@@ -28,7 +28,7 @@ Any one of these apps is enough; Beacon does not need Claude Code. Administrator
 
 Beacon installs into `%LOCALAPPDATA%\Beacon\app` and starts in the tray. `beacon.exe` is not added to `PATH`.
 
-A silent install (`Beacon-<version>-setup.exe /S`) connects nothing. Connect an app with `beacon.exe install --provider <name> --yes`.
+A silent install (`Beacon-<version>-setup.exe /S`) does not connect any apps. Connect them afterwards with `beacon.exe install --provider <name> --yes`.
 
 ## Install the portable zip
 
@@ -57,14 +57,14 @@ beacon.exe doctor
 
 ## Update
 
-**Settings > About > Check for updates** asks GitHub for the newest version and links to its download page. Beacon never checks on its own.
+**Settings > About > Check for updates** checks GitHub for the latest version and links to the download page. Beacon does not check automatically.
 
 Run the new installer over the existing installation. The installer stops the running core and app, replaces the files, refreshes the hooks of every connected app and Claude Code account, and asks only about apps it finds that are not connected.
 
 ## Uninstall
 
-Use **Settings > Apps > Installed apps > Beacon > Uninstall**. The uninstaller removes Beacon's hooks from every connected app and Claude Code account and its startup entry, and, if the user chooses, deletes `%LOCALAPPDATA%\Beacon` and the panel's browser data in `%LOCALAPPDATA%\com.project-graphite.beacon`. When a hook cannot be removed, the uninstaller keeps the data and the hook backups.
+Use **Settings > Apps > Installed apps > Beacon > Uninstall**. This removes Beacon's startup entry and hooks from every connected app and Claude Code account. You can also choose to delete `%LOCALAPPDATA%\Beacon` and the panel's browser data in `%LOCALAPPDATA%\com.project-graphite.beacon`. If a hook cannot be removed, Beacon keeps its data and hook backups.
 
-[Lattice](https://github.com/Project-Graphite/lattice) uses the same hooks and the same folder. While Lattice is installed, the uninstaller leaves both in place, and Lattice's settings disconnect an agent.
+[Lattice](https://github.com/Project-Graphite/lattice) shares the same hooks and data folder. While Lattice is installed, the uninstaller leaves both in place; you can disconnect agents from Lattice's settings.
 
 For a portable installation, run `beacon.exe uninstall --all --yes` before deleting the files.

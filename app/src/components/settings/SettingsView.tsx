@@ -142,7 +142,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
         {overlay?.style === 'pill' && (
-          <SettingsRow label="Pill background" help="None leaves only the session marks floating on the desktop.">
+          <SettingsRow label="Pill background" help="None shows only the status icons floating on the desktop.">
             {(field) => (
               <SegmentedControl
                 field={field}
@@ -153,7 +153,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             )}
           </SettingsRow>
         )}
-        <SettingsRow label="Show it" help="When the overlay is on screen.">
+        <SettingsRow label="Show overlay" help="When the overlay appears on screen.">
           {(field) => (
             <Select
               field={field}
@@ -166,7 +166,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
         </SettingsRow>
         <SettingsRow
           label="Reveal on hover"
-          help="While the overlay is hidden, resting the pointer on its spot or its screen edge brings it back."
+          help="Move the pointer to the overlay's edge or corner to show it while hidden."
           disabled={ui.visibility === 'never'}
         >
           {(field) => (
@@ -178,7 +178,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Open panel on hover" help="Resting the pointer on the overlay opens the panel; otherwise click the tab or the pill's arrow.">
+        <SettingsRow label="Open panel on hover" help="Hover over the overlay to open the panel; when off, click the edge tab or the pill's arrow.">
           {(field) => (
             <Switch field={field} checked={ui.open_on_hover} onChange={(open_on_hover) => change('overlay', { open_on_hover })} />
           )}
@@ -193,7 +193,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Idle opacity" help="Opacity of the overlay while nothing needs you.">
+        <SettingsRow label="Idle opacity" help="Opacity of the overlay when no session needs attention.">
           {(field) => (
             <Slider
               field={field}
@@ -216,7 +216,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Never show on" help="Displays Beacon never uses, even when the chosen one is gone." disabled={!overlay}>
+        <SettingsRow label="Never show on" help="Displays Beacon will not use, even if the chosen display is disconnected." disabled={!overlay}>
           {(field) => (
             <Select
               field={field}
@@ -245,7 +245,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
         </SettingsRow>
         <SettingsRow
           label="Pin panel during activity"
-          help="The panel opens without taking focus while a session is working or needs you and stays open for 5 seconds after work stops."
+          help="Keeps the panel open without taking focus while a session is active, and closes 5 seconds after it stops."
         >
           {(field) => (
             <Switch
@@ -267,7 +267,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Remind me" help="How often the pulse repeats until you open the panel.">
+        <SettingsRow label="Repeat pulse" help="How often the overlay pulses until you open the panel.">
           {(field) => (
             <Select
               field={field}
@@ -279,8 +279,8 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
         <SettingsRow
-          label="Label stays for"
-          help="How long the label naming the session stays out."
+          label="Label duration"
+          help="How long the session name stays visible on the overlay."
           disabled={ui.attention_style !== 'pulse_peek'}
         >
           {(field) => (
@@ -294,7 +294,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Notifications" help="A card on your screen when a session needs you. A permission request stays until you answer it.">
+        <SettingsRow label="Notifications" help="Show an on-screen notification when a session needs you. Permission requests stay until answered.">
           {(field) => (
             <Switch
               field={field}
@@ -303,7 +303,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Also when finished" help="Also notify when a session finishes." disabled={!ui.toasts_enabled}>
+        <SettingsRow label="Notify when finished" help="Show a notification when a session finishes." disabled={!ui.toasts_enabled}>
           {(field) => (
             <Switch
               field={field}
@@ -314,8 +314,8 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
         <SettingsRow
-          label="Notifications show at"
-          help="Lattice, Duet and Slate show theirs in the same place. You can also drag a notification anywhere."
+          label="Notification position"
+          help="Shared with Lattice, Duet and Slate. You can also drag any notification to move it."
           disabled={!cards}
         >
           {(field) => (
@@ -329,7 +329,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="They stay at least" help="Longer when there is more to read." disabled={!cards}>
+        <SettingsRow label="Minimum duration" help="Shortest time a notification stays on screen. Longer messages stay longer." disabled={!cards}>
           {(field) => (
             <Slider
               field={field}
@@ -341,7 +341,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Over full-screen games" help="Also show notifications over full-screen games and videos." disabled={!cards}>
+        <SettingsRow label="Over full-screen apps" help="Show notifications over full-screen games and videos." disabled={!cards}>
           {(field) => (
             <Switch field={field} checked={cards?.games ?? false} disabled={!cards} onChange={(games) => changeCards({ games })} />
           )}
@@ -370,7 +370,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
       </SettingsSection>
       <AwaySection open={openParts.includes('away')} onToggle={() => onToggle('away')} />
       <SettingsSection label="Startup" summary={startupSummary(ui)} {...section('startup')}>
-        <SettingsRow label="Start Beacon" help="When Beacon starts by itself.">
+        <SettingsRow label="Start Beacon" help="When Beacon starts automatically.">
           {(field) => (
             <Select
               field={field}
@@ -382,8 +382,8 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
           )}
         </SettingsRow>
         <SettingsRow
-          label="Close when unused for"
-          help="When launched by a session, Beacon quits after this much time without a live session."
+          label="Auto-close after"
+          help="When started by a session, Beacon closes after this time with no open sessions."
           disabled={ui.start_mode !== 'claude'}
         >
           {(field) => (
@@ -401,7 +401,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
       <SettingsSection label="Behaviour" summary={behaviourSummary(ui, config)} {...section('behaviour')}>
         <SettingsRow
           label="Answer headless runs"
-          help="Off: a claude -p run with nobody attached is passed straight through, so it never waits on you."
+          help="When off, permission requests from unattended claude -p runs pass through without waiting."
           disabled={!config}
         >
           {(field) => (
@@ -413,7 +413,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Stalled after" help="Mark a session as stalled after this many minutes without news. Enter to apply." disabled={!config}>
+        <SettingsRow label="Stalled after" help="Minutes with no activity before marking a working session stalled. Press Enter to apply." disabled={!config}>
           {(field) => (
             <span className="flex shrink-0 items-center gap-1.5">
               <input
@@ -434,7 +434,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             </span>
           )}
         </SettingsRow>
-        <SettingsRow label="Clear finished after" help="A finished session is acknowledged by itself after this long." disabled={!config}>
+        <SettingsRow label="Clear finished after" help="Automatically acknowledge finished sessions after this time." disabled={!config}>
           {(field) => (
             <Select
               field={field}
@@ -446,7 +446,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Shortcut" help="Opens and closes the panel from anywhere. Click it, then press the keys.">
+        <SettingsRow label="Shortcut" help="Opens and closes the panel from anywhere. Click the field, then press the keys.">
           {(field) => (
             <ShortcutRecorder
               field={field}
@@ -476,15 +476,15 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             </span>
           )}
         </SettingsRow>
-        <SettingsRow label="Updates" help="Asks GitHub for the newest version. Beacon checks only when you press this.">
+        <SettingsRow label="Updates" help="Checks GitHub for the latest version only when clicked.">
           {(field) =>
             update ? (
               <OutlineButton id={field.id} aria-describedby={field.helpId} onClick={() => attempt('about', openUpdate())}>
-                Get Beacon {update}
+                Download Beacon {update}
               </OutlineButton>
             ) : (
               <OutlineButton id={field.id} aria-describedby={field.helpId} disabled={checking} onClick={checkForUpdate}>
-                {checking ? 'Checking' : update === null ? 'You have the newest' : 'Check for updates'}
+                {checking ? 'Checking…' : update === null ? 'Up to date' : 'Check for updates'}
               </OutlineButton>
             )
           }

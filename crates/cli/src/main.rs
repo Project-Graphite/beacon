@@ -263,7 +263,7 @@ fn dismiss(home: &Path, prefix: &str) -> Result<ExitCode, String> {
             session_id: session_id.clone(),
         },
     )?;
-    println!("Session {session_id} hidden until it does something again.");
+    println!("Session {session_id} hidden until its next prompt or request.");
     Ok(ExitCode::SUCCESS)
 }
 

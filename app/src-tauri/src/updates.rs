@@ -11,7 +11,7 @@ fn newer_than(current: &str, address: &str) -> Result<Option<String>, String> {
         .rsplit_once("/tag/v")
         .map(|(_, version)| version)
         .filter(|version| version_numbers(version).is_some())
-        .ok_or("GitHub did not say which version is the newest")?;
+        .ok_or("Couldn't read latest version from GitHub")?;
     Ok((version_numbers(latest) > version_numbers(current)).then(|| latest.to_string()))
 }
 
@@ -31,10 +31,10 @@ fn find() -> Result<Option<String>, String> {
         ])
         .creation_flags(CREATE_NO_WINDOW)
         .output()
-        .map_err(|error| format!("cannot start curl.exe: {error}"))?;
+        .map_err(|error| format!("couldn't start curl.exe: {error}"))?;
     if !answer.status.success() {
         return Err(format!(
-            "GitHub is out of reach: {}",
+            "GitHub unreachable: {}",
             String::from_utf8_lossy(&answer.stderr).trim()
         ));
     }
@@ -57,7 +57,7 @@ pub async fn open_update() -> Result<(), String> {
         .arg(LATEST)
         .spawn()
         .map(drop)
-        .map_err(|error| format!("cannot open the download page: {error}"))
+        .map_err(|error| format!("Couldn't open download page: {error}"))
 }
 
 #[cfg(test)]

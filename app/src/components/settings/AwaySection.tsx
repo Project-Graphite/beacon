@@ -66,12 +66,12 @@ export function AwaySection({ open, onToggle }: AwaySectionProps) {
     <SettingsSection label="Away alerts" summary={awaySummary(away)} open={open} onToggle={onToggle} error={error}>
       <SettingsRow
         label="Push when away"
-        help="Sends a push to your phone when a session needs you while you are idle or the screen is locked."
+        help="Sends a push notification when a session needs you while you are idle or your screen is locked."
         disabled={!away}
       >
         {(field) => <Switch field={field} checked={away?.enabled ?? false} disabled={!away} onChange={(enabled) => void save({ enabled })} />}
       </SettingsRow>
-      <SettingsRow label="Service" help="ntfy sends a push to a topic. A webhook receives a JSON POST." disabled={!away}>
+      <SettingsRow label="Service" help="ntfy sends a push notification to a topic. Webhook sends a JSON POST request." disabled={!away}>
         {(field) => (
           <SegmentedControl
             field={field}
@@ -128,7 +128,7 @@ export function AwaySection({ open, onToggle }: AwaySectionProps) {
           </span>
         )}
       </SettingsRow>
-      <SettingsRow label="Away after" help="Idle for this long counts as away. A locked screen always counts." disabled={!away}>
+      <SettingsRow label="Away after" help="Idle time before Beacon considers you away. A locked screen always counts." disabled={!away}>
         {(field) => (
           <Select
             field={field}
@@ -140,7 +140,7 @@ export function AwaySection({ open, onToggle }: AwaySectionProps) {
           />
         )}
       </SettingsRow>
-      <SettingsRow label="Test" help="Sends one push now with the saved settings." disabled={!away?.url}>
+      <SettingsRow label="Test" help="Sends a test alert using the saved settings." disabled={!away?.url}>
         {(field) => (
           <span className="flex items-center gap-2">
             {test === 'sent' && <span role="status" className="animate-appear text-secondary text-live">Sent</span>}

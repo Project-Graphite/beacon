@@ -21,10 +21,10 @@ export function CardActions({ session, globalSnoozedUntil, run }: CardActionsPro
         [5, 15].map((minutes) => (
           <OutlineButton
             key={minutes}
-            title={`Snooze this session for ${minutes} minutes`}
+            title={`Snooze session for ${minutes} minutes`}
             onClick={() => run(snooze(session.session_id, minutes))}
           >
-            Snooze {minutes}
+            Snooze {minutes}m
           </OutlineButton>
         ))}
       {snoozedUntil !== null && (

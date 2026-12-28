@@ -12,7 +12,7 @@ Beacon connects to an app by adding hook entries to that app's own hook configur
 | GitHub Copilot | `hooks\project-graphite-beacon.json` | Yes | No | No | No |
 | Custom agent | none (`beacon track`) | Yes | No | No | No |
 
-Codex, Antigravity, GitHub Copilot and custom agents are monitored only. Their sessions show state and activity, raise alerts and appear in the history, but Beacon cannot answer for them. A prompt for such a session must be sent from the session's own app.
+For Codex, Antigravity, GitHub Copilot and custom agents, Beacon tracks session state and activity, raises alerts and records history. Requests and prompts are handled in each app's own window.
 
 ## Hook events
 

@@ -36,7 +36,7 @@ An MCP input form (`needs_mcp_input`) is shown with its message, and is answered
 
 ## Request queue
 
-When several requests are pending, one is marked; `Tab` and `Shift+Tab` move the mark. Keys and buttons are ignored for 0.4 seconds after the marked request changes, so that an answer cannot land on a request that has replaced another. See [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
+When several requests are pending, one is active; `Tab` and `Shift+Tab` cycle through them. Keys and buttons are ignored for 0.4 seconds after the active request changes so you cannot accidentally answer a new request that just appeared. See [Keyboard shortcuts](../reference/keyboard-shortcuts.md).
 
 ## Unattended runs
 

@@ -7,22 +7,22 @@ The overlay is the always-available surface of Beacon: an edge tab or a pill tha
 | Style | Description |
 | :--- | :--- |
 | Edge tab (`tab`) | A thin strip on a screen edge. |
-| Pill (`pill`) | A floating bar with one mark per session (up to 10, then `+N`), a count of sessions that need attention and an arrow that opens the panel. It is moved by dragging. |
+| Pill (`pill`) | A floating bar with one status icon per session (up to 10, then `+N`), a count of sessions that need attention and an arrow that opens the panel. Drag it anywhere to reposition. |
 
-Both follow the Windows light or dark theme. The pill can have a solid background or none, in which case only the session marks float on the desktop.
+Both follow the Windows light or dark theme. The pill can have a solid background or none, in which case only the status icons float on the desktop.
 
 ## Visibility
 
-**Show it** sets when the overlay is on screen.
+**Show overlay** controls when the overlay is visible.
 
 | Value | Behaviour |
 | :--- | :--- |
-| Always | Stays on its screen edge. |
+| Always | Always stays visible on screen. |
 | While sessions are active (default) | Shows while a session is working or needs attention, and hides when all sessions are idle. |
-| Only when a session needs you | Hidden until a session waits on the user. |
+| Only when a session needs you | Hidden until a session needs attention. |
 | Never | Tray icon only. |
 
-With **Reveal on hover**, resting the pointer on the overlay's spot or screen edge brings a hidden overlay back. The overlay yields to a fullscreen window in front of it.
+With **Reveal on hover**, moving the pointer to the overlay's edge or corner shows it while hidden. The overlay hides behind full-screen windows.
 
 ## Opening the panel
 
@@ -42,9 +42,9 @@ When a session needs the user, the overlay shows the **Attention** style:
 | :--- | :--- |
 | Colour only | The overlay changes colour. |
 | Pulse | The overlay pulses. |
-| Pulse and label (default) | The overlay pulses and a label names the session for **Label stays for** (2 to 10 seconds). |
+| Pulse and label (default) | The overlay pulses and shows a label with the session name for **Label duration** (2 to 10 seconds). |
 
-**Remind me** repeats the pulse every 30, 60, 120 or 300 seconds until the panel is opened, or never when set to Off.
+**Repeat pulse** repeats the pulse every 30, 60, 120 or 300 seconds until you open the panel, or turns off repeating when set to **Off**.
 
 ## Placement
 
@@ -56,4 +56,4 @@ The tray icon summarises the state of all sessions, shows a tooltip, and is tint
 
 ## Startup and exit
 
-**Start Beacon** chooses between starting when a connected app starts a session (the helper launches the app), starting at Windows sign-in, or starting only when opened. When a session launched the app, **Close when unused for** quits Beacon after 5, 15 or 60 minutes without a live session, or never.
+**Start Beacon** chooses whether Beacon starts automatically when a session starts, when you sign in to Windows, or only when you open it manually. When started by a session, **Auto-close after** closes Beacon after 5, 15 or 60 minutes with no open sessions, or keeps it open when set to **Never**.

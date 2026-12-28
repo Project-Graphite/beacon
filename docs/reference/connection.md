@@ -10,8 +10,8 @@ Everything is found through Beacon's home folder: `BEACON_HOME` when it is set, 
 
 | Question | How to tell |
 | :--- | :--- |
-| Is an agent connected? | `bin\beacon-hook.exe` (Claude Code) or `bin\<provider>\beacon-hook.exe` exists in the home folder. The folder on its own proves nothing: it can stay behind after Beacon is removed. |
-| Is Beacon running? | The pipe named in `endpoint` opens. The file on its own proves nothing: it stays behind when Beacon stops. |
+| Is an agent connected? | Check whether `bin\beacon-hook.exe` (Claude Code) or `bin\<provider>\beacon-hook.exe` exists in the home folder. The folder alone is not enough, because it can remain after Beacon is uninstalled. |
+| Is Beacon running? | Try opening the pipe named in `endpoint`. The file alone is not enough, because it remains after Beacon stops. |
 
 Beacon runs as the Beacon app, as `beacon daemon`, or inside Lattice. All three answer the same way, and one runs at a time for each home folder.
 
@@ -62,7 +62,7 @@ A request is an object with its name in `op`.
 | `ended` | none | Replies with `ended`: every ended session Beacon still holds, newest first. |
 | `history` | `limit` (up to 5000) | Replies with `history`: past sessions, newest first. |
 | `decide` | `id`, `decision` | Answers a waiting request. See [Decisions](#decisions). |
-| `queue_prompt` | `session_id`, `text` (up to 16 000 characters) | Sends a Claude Code session a prompt. Replies with `prompt_path`: `at_turn_end` when it is queued, `wake` when it woke the session. Fails for a session Beacon cannot reach. |
+| `queue_prompt` | `session_id`, `text` (up to 16 000 characters) | Sends a prompt to a Claude Code session. Replies with `prompt_path`: `at_turn_end` when queued, or `wake` when it woke the session. Fails if Beacon cannot reach the session. |
 | `cancel_prompt` | `id` | Removes a queued prompt. |
 | `acknowledge` | `session_id` | Marks a session as seen, which clears its alert. |
 | `acknowledge_finished` | none | Acknowledges every finished session. |
@@ -84,7 +84,7 @@ Every reply has `ok`. When it is `false`, `error` holds a sentence for the user.
 
 ### Following changes
 
-After `subscribe`, the connection only sends: use a second connection for other requests. Each line is a complete picture, not a difference, so the newest line is always enough. Lines are at least 250 milliseconds apart, except when a session starts or stops needing the user, which is sent at once. `notices` appears beside the `snapshot` when `notify` was used, each with an `id`, a `title` (or `null`) and a `message`.
+After `subscribe`, the connection becomes read-only; open a second connection for other requests. Each line is a full snapshot rather than a diff, so the latest line is always complete. Updates arrive at least 250 ms apart, except when a session starts or stops needing attention, which is sent immediately. `notices` appears beside `snapshot` when `notify` was used, each with an `id`, `title` (or `null`) and `message`.
 
 When the connection closes, Beacon has stopped. Another one may start with a new pipe, so read `endpoint` again and reconnect.
 

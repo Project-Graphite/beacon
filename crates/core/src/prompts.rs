@@ -12,7 +12,7 @@ const PROMPTS_KEPT: usize = 5;
 const VSCODE_ENTRYPOINT: &str = "claude-vscode";
 pub const ENDED_REASON: &str = "The session ended before the turn finished.";
 pub const INTERRUPTED_REASON: &str = "The turn was interrupted before it finished.";
-pub const UNDELIVERED_REASON: &str = "Claude's hook went away before the prompt reached it.";
+pub const UNDELIVERED_REASON: &str = "Claude's hook closed before the prompt could be delivered.";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -114,12 +114,12 @@ impl Session {
             }
             Some(PromptPath::Prefill) => {
                 return Err(format!(
-                    "session {session_id} is not running a turn, so there is no turn end to wait for; send the prompt from the Beacon panel, which opens the session in VS Code with the text in its prompt box"
+                    "session {session_id} is not running a turn; send the prompt from the Beacon panel to open it in VS Code with the text prefilled"
                 ));
             }
             Some(PromptPath::CopyAndJump) => {
                 return Err(format!(
-                    "session {session_id} is not running a turn, so there is no turn end to wait for; run `beacon jump {session_id}` and type the prompt there, or send it from the Beacon panel, which copies it and jumps to the window"
+                    "session {session_id} is not running a turn; run `beacon jump {session_id}` and type it there, or send it from the Beacon panel to copy and jump"
                 ));
             }
         };

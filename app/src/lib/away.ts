@@ -13,7 +13,7 @@ export const AWAY_IDLE_CHOICES: Choice<number>[] = [1, 2, 5, 10, 15, 30].map((va
 
 export const AWAY_URL_HELP: Record<AwayService, string> = {
   ntfy: 'The full topic URL, for example https://ntfy.sh/my-topic.',
-  webhook: 'Beacon POSTs a JSON body with the title, message and sessions to this URL.',
+  webhook: 'Beacon POSTs a JSON body with title, message and sessions to the URL.',
 };
 
 export function awaySummary(away: AwaySettings | null): string {

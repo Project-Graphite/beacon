@@ -1,12 +1,12 @@
 # Away alerts
 
-Away alerts send a push notification to a phone, through ntfy or a webhook, when a session needs the user while the user is away from the PC.
+Away alerts send a push notification through ntfy or a webhook when a session needs you while you are away from your PC.
 
 ## Conditions
 
-The user counts as away when the PC has been idle for **Away after** (1, 2, 5, 10, 15 or 30 minutes; default 5) or the screen is locked.
+Beacon considers you away when the PC has been idle for the **Away after** time (1, 2, 5, 10, 15 or 30 minutes; default 5) or the screen is locked.
 
-An alert is queued when a session enters a `needs_*` state or `stalled`. It is sent only while the user is away, only while the session is still alerting in the same state, and after these delays. A [session in view](sessions.md#sessions-in-view) queues no alert until it leaves view:
+An alert is queued when a session enters a `needs_*` or `stalled` state (or when a [session in view](sessions.md#sessions-in-view) leaves view while still waiting). It sends only if you are away and the session is still waiting in that state, subject to these limits:
 
 | Timing | Value |
 | :--- | :--- |
@@ -54,4 +54,4 @@ Configured under **Settings > Away alerts**; stored in `away.json` (see [Configu
 | **URL** | Must start with `http://` or `https://`. For ntfy, the full topic URL. |
 | **Token** | Optional bearer token. Stored on this PC and never shown again. |
 | **Away after** | Idle time that counts as away. A locked screen always counts. |
-| **Test** | Sends one push now with the saved settings. |
+| **Test** | Sends a test alert using the saved settings. |

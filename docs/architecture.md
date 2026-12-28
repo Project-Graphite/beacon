@@ -42,7 +42,12 @@ When the core is not running, the helper starts the app once per 20 seconds if `
 
 ### Prompt wake-up
 
-For Claude Code, the `Stop` hook is registered twice: once as a blocking handler (10 second timeout) that receives a prompt queued during the turn, and once as `StopWaiter`, an asynchronous handler with `asyncRewake` and a timeout of 86 400 seconds, which receives a prompt for an idle session. The helper attaches to the console of the Claude Code process, checks that its prompt box is on the screen and types the prompt. When it cannot, the first handler adds the prompt to the turn as follow-up context and the second wakes the session with it. See [How a prompt arrives](features/prompts.md#how-a-prompt-arrives). If the core stops, the waiter registers again with the next core, for up to 24 hours or until the Claude Code process exits.
+For Claude Code, Beacon registers two `Stop` handlers:
+
+- A blocking `Stop` handler (10-second timeout) that delivers prompts queued during a turn.
+- An asynchronous `StopWaiter` handler (`asyncRewake`, 24-hour timeout) that delivers prompts to idle sessions and re-registers automatically if the core restarts.
+
+The helper attaches to Claude Code's console and types the prompt directly when the prompt box is visible. Otherwise, `Stop` adds the prompt as follow-up context and `StopWaiter` wakes the session with it. See [How a prompt arrives](features/prompts.md#how-a-prompt-arrives).
 
 ### Reconciliation
 
@@ -57,7 +62,7 @@ Beacon stores everything in the Beacon home folder and in the connected apps' ow
 - The core listens on one named pipe, `\\.\pipe\beacon-<random>`, created with a security descriptor that grants access to the current user only. The name and a 64-character hexadecimal token are generated at each start and stored in `endpoint`; every frame must carry the token.
 - Control requests that decide or prompt are refused when the client descends from a Claude Code session process.
 - Secrets are masked where Beacon first stores text; see [Requests](features/requests.md#secrets).
-- Beacon's own code makes no network connections except [away alerts](features/away-alerts.md), which the user configures, and **Check for updates**, which asks GitHub for the newest version when the user presses it. Refreshing usage runs one `claude -p` request through Claude Code, only on request.
+- Beacon only makes network connections when you configure or trigger them: [away alerts](features/away-alerts.md), **Check for updates** (checks GitHub for the latest version), and on-demand usage refreshes (runs one `claude -p` request through Claude Code).
 - Hook helper copies live in the Beacon home folder, so a connected app's settings point at a path Beacon controls.
 
 ## Frontend and host

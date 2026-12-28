@@ -69,7 +69,7 @@ export function StatsView({ entries, range, now }: { entries: HistoryEntry[]; ra
   const stats = useMemo(() => computeStats(entries, range, now), [entries, range, now]);
   const { totals, days } = stats;
   if (totals.sessions === 0) {
-    return <EmptyState title={`No sessions in the last ${range} days`} detail="Sessions that ended in this period are counted here." />;
+    return <EmptyState title={`No sessions in the last ${range} days`} detail="Counts sessions that ended in this period." />;
   }
   const tiles: [string, string][] = [
     ['Working', formatDuration(totals.working_ms)],

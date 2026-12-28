@@ -60,7 +60,7 @@ pub async fn send_prompt_to_window(
             ),
             Some(PromptPath::AtTurnEnd | PromptPath::Wake) | None => {
                 return Err(format!(
-                    "session {} takes no prompt through its window now",
+                    "Session {} cannot receive prompts through its window right now.",
                     session.session_id
                 ));
             }

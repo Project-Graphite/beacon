@@ -103,14 +103,14 @@ impl AwaySettings {
         }
         if let Some(minutes) = change.idle_minutes {
             if !IDLE_MINUTES.contains(&minutes) {
-                return Err(format!("{minutes} minutes is not an idle choice"));
+                return Err(format!("{minutes} minutes is not a supported idle time"));
             }
             next.idle_minutes = minutes;
         }
         if !next.url.is_empty() {
             next.validate_url()?;
         } else if next.enabled {
-            return Err("Enter the URL to send alerts to first".to_string());
+            return Err("Enter a URL first.".to_string());
         }
         Ok(next)
     }
@@ -330,13 +330,13 @@ pub fn send(settings: &AwaySettings, push: &Push) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("cannot start curl.exe: {error}"))?;
+        .map_err(|error| format!("Couldn't start curl.exe: {error}"))?;
     child
         .stdin
         .take()
-        .ok_or("cannot reach curl.exe")?
+        .ok_or("No connection to curl.exe")?
         .write_all(config.as_bytes())
-        .map_err(|error| format!("cannot hand the request to curl.exe: {error}"))?;
+        .map_err(|error| format!("Couldn't send request to curl.exe: {error}"))?;
     let output = child
         .wait_with_output()
         .map_err(|error| format!("curl.exe did not finish: {error}"))?;
@@ -495,7 +495,7 @@ pub fn set_away(
 ) -> Result<AwayView, String> {
     let next = AwaySettings::load(&feed.home).changed(change)?;
     next.save(&feed.home)
-        .map_err(|error| format!("cannot save the away alerts: {error}"))?;
+        .map_err(|error| format!("Couldn't save away alert settings: {error}"))?;
     shell::post(&app, Action::AwayChanged);
     Ok(next.view())
 }
@@ -504,7 +504,7 @@ pub fn set_away(
 pub async fn test_away(feed: State<'_, Arc<Feed>>) -> Result<(), String> {
     let settings = AwaySettings::load(&feed.home);
     if settings.url.is_empty() {
-        return Err("Enter the URL to send alerts to first".to_string());
+        return Err("Enter a URL first.".to_string());
     }
     tauri::async_runtime::spawn_blocking(move || send(&settings, &Push::test()))
         .await

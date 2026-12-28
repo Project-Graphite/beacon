@@ -725,7 +725,7 @@ export function App() {
           onMove={moveSelection}
           onSubmit={openFiltered}
         />
-        {snapshot === null && <EmptyState title="Not connected to the Beacon core" detail="Sessions appear once it is running" />}
+        {snapshot === null && <EmptyState title="Not connected to Beacon" detail="Sessions appear here once Beacon's background service is running." />}
         {snapshot?.sessions.length === 0 && (
           <EmptyState title="No sessions yet" detail="Connect an app to see its sessions here.">
             <OutlineButton

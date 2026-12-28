@@ -52,7 +52,7 @@ export function PromptBox({ session, onJumpReport }: PromptBoxProps) {
           <div className="relative">
             <textarea
               id={promptBoxId(session.session_id)}
-              aria-label="Prompt for this session"
+              aria-label="Prompt for session"
               placeholder="Send a prompt"
               value={text}
               readOnly={sending}

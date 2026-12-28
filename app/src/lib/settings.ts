@@ -54,7 +54,7 @@ export function spanLabel(seconds: number, none: string): string {
 export const percent = (fraction: number) => `${Math.round(fraction * 100)}%`;
 
 export const VISIBILITY_CHOICES: Choice<UiSettings['visibility']>[] = [
-  { value: 'always', label: 'Always', help: 'Stays on its screen edge all the time.' },
+  { value: 'always', label: 'Always', help: 'Always stays visible on screen.' },
   { value: 'active', label: 'While sessions are active', help: 'Shows while a session is working or needs you. Hides when all sessions are idle.' },
   { value: 'attention', label: 'Only when a session needs you', help: 'Hidden until a session is waiting on you. Reveal on hover also works here.' },
   { value: 'never', label: 'Never', help: 'Tray icon only: open the panel from the tray icon or the shortcut.' },
@@ -91,7 +91,7 @@ export function avoidedLabel(displays: OverlayDisplay[]): string {
 
 export const PILL_BACKGROUND_CHOICES: Choice<UiSettings['pill_background']>[] = [
   { value: 'solid', label: 'Solid' },
-  { value: 'none', label: 'None', help: 'Only the session marks float on the desktop.' },
+  { value: 'none', label: 'None', help: 'Only the status icons float on the desktop.' },
 ];
 
 export const SIZE_CHOICES: Choice<UiSettings['size']>[] = [
