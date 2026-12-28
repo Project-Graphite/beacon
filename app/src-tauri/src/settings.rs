@@ -240,7 +240,7 @@ fn change_settings(
     }
     let start_mode_changed = change.start_mode.is_some();
     positions::save_ui_settings(home, change)
-        .map_err(|error| format!("cannot save the settings: {error}"))?;
+        .map_err(|error| format!("couldn't save settings: {error}"))?;
     let settings = positions::ui_settings(home);
     let applied = if start_mode_changed {
         std::env::current_exe()

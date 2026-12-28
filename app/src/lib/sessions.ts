@@ -293,7 +293,7 @@ export function metaItems(session: Session): MetaItem[] {
     contextTokens > 0 && { text: `ctx ${formatTokens(contextTokens)}` },
     session.limited && {
       text: 'limited',
-      title: 'Known only from claude agents; no hook has fired for this session yet',
+      title: 'Known only from claude agents; no hook has fired yet',
     },
   ].filter((item): item is MetaItem => Boolean(item));
 }

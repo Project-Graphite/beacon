@@ -194,7 +194,7 @@ test('closed sections sum up their current values on one line', () => {
   assert.equal(attentionSummary(UI_DEFAULTS), 'Pulse and label · every 1 min · notifications on');
   assert.equal(
     attentionSummary({ ...UI_DEFAULTS, attention_style: 'colour', attention_repeat_seconds: 0, toasts_enabled: false }),
-    'Colour only · no reminders · notifications off',
+    'Colour only · no repeat · notifications off',
   );
   assert.equal(startupSummary(UI_DEFAULTS), 'When a session starts · closes after 15 min');
   assert.equal(startupSummary({ ...UI_DEFAULTS, quit_when_idle_minutes: 0 }), 'When a session starts · stays open');

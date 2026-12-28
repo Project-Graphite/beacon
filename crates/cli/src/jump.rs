@@ -4,7 +4,7 @@ use beacon_core::{Request, Session};
 use std::path::Path;
 use std::process::ExitCode;
 
-const NO_WINDOW: &str = "No window found for that session";
+const NO_WINDOW: &str = "Session window not found";
 
 pub fn jump(home: &Path, prefix: &str) -> Result<ExitCode, String> {
     let outcome = focus::jump(&session(home, prefix)?).context("cannot look for the window")?;
@@ -54,7 +54,7 @@ fn describe_jump(outcome: &JumpOutcome) -> String {
         line.push_str(" and opened the session tab");
     }
     if outcome.ambiguous {
-        line.push_str("; several windows could hold the session, so it took the first");
+        line.push_str("; several windows matched, so Beacon picked the first");
     }
     line
 }
@@ -102,7 +102,7 @@ mod tests {
                 link_opened: true,
                 ..outcome(JumpResult::Focused, vscode)
             }),
-            "Focused VS Code window and opened the session tab; several windows could hold the session, so it took the first"
+            "Focused VS Code window and opened the session tab; several windows matched, so Beacon picked the first"
         );
         assert_eq!(
             describe_jump(&outcome(JumpResult::Flashed, vscode)),
@@ -110,7 +110,7 @@ mod tests {
         );
         assert_eq!(
             describe_jump(&outcome(JumpResult::NoWindow, None)),
-            "No window found for that session"
+            "Session window not found"
         );
     }
 

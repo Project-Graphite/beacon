@@ -78,7 +78,7 @@ export function AccountsSection({ open, onToggle }: AccountsSectionProps) {
                 compact
                 disabled={refreshing !== null}
                 aria-busy={refreshing === account.config_dir}
-                title="Spends a small Haiku request"
+                title="Uses a small Haiku request"
                 onClick={() => refresh(account.config_dir)}
               >
                 Refresh

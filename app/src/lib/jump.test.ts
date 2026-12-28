@@ -22,7 +22,7 @@ test('a flash, a missing window or an ambiguous match is reported and is no succ
     succeeded: false,
   });
   assert.deepEqual(jumpReport(outcome({ result: 'no_window', kind: null })), {
-    notice: 'No window found for this session.',
+    notice: 'Session window not found.',
     succeeded: false,
   });
   assert.deepEqual(jumpReport(outcome({ ambiguous: true })), {
@@ -44,7 +44,7 @@ test('a prefill succeeds only when the session link opened', () => {
 
 test('a prefill always says the text is on the clipboard and leaves the box filled', () => {
   const onClipboard =
-    'The text is on your clipboard. If VS Code says the session is already open, paste it into the session.';
+    'Copied to clipboard. If VS Code says the session is already open, paste it there.';
   assert.deepEqual(prefillReport(outcome({ link_opened: true })), { notice: onClipboard, succeeded: false });
   assert.deepEqual(prefillReport(outcome({})), {
     notice: `VS Code is in front, but the session did not open with your text. ${onClipboard}`,

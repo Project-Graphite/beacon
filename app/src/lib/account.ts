@@ -16,13 +16,13 @@ export function usageLabel(usage: AccountUsage): string {
 export function usageTitle(usage: AccountUsage, now: number, failure: string | null): string {
   return [
     usage.fetched_ms === null
-      ? 'Reading time unknown'
-      : `Read ${formatDuration(now - usage.fetched_ms)} ago`,
+      ? 'Last update time unknown'
+      : `Updated ${formatDuration(now - usage.fetched_ms)} ago`,
     ...windows(usage)
       .filter((window) => window.resetsAt !== null)
       .map((window) => `${window.name} window resets ${resetTime(window.resetsAt ?? '', now)}`),
     failure && `Refresh failed: ${failure}`,
-    'Refresh (spends a small Haiku request)',
+    'Refresh (uses a small Haiku request)',
   ]
     .filter(Boolean)
     .join('\n');
