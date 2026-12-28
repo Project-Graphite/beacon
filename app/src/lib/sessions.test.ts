@@ -383,7 +383,7 @@ test('meta items list only what is present', () => {
       { text: 'bg 1' },
       { text: 'compacting' },
       { text: 'ctx 182k' },
-      { text: 'limited', title: 'Known only from claude agents; no hook has fired for this session yet' },
+      { text: 'limited', title: 'Known only from claude agents; no hook has fired yet' },
     ],
   );
   assert.deepEqual(metaItems(session({ permission_mode: 'default' })), []);

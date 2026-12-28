@@ -177,7 +177,7 @@ export function overlaySummary(ui: UiSettings, overlay: Overlay | null): string 
 export function attentionSummary(ui: UiSettings): string {
   return [
     labelOf(ATTENTION_CHOICES, ui.attention_style),
-    ui.attention_repeat_seconds === 0 ? 'no reminders' : `every ${spanLabel(ui.attention_repeat_seconds, '')}`,
+    ui.attention_repeat_seconds === 0 ? 'no repeat' : `every ${spanLabel(ui.attention_repeat_seconds, '')}`,
     `notifications ${ui.toasts_enabled ? 'on' : 'off'}`,
   ].join(' · ');
 }

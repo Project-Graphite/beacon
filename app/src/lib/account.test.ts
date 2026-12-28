@@ -22,11 +22,11 @@ test('the label shows both windows rounded and skips a missing one', () => {
 test('the title says how old the reading is, when windows reset and what refresh costs', () => {
   assert.equal(
     usageTitle(usage, now, null),
-    'Read 3m12s ago\n5h window resets 14:30\n7d window resets Thu 09:00\nRefresh (spends a small Haiku request)',
+    'Updated 3m12s ago\n5h window resets 14:30\n7d window resets Thu 09:00\nRefresh (uses a small Haiku request)',
   );
   assert.equal(
     usageTitle({ ...usage, fetched_ms: null, five_hour_resets_at: null, seven_day_resets_at: null }, now, 'no claude'),
-    'Reading time unknown\nRefresh failed: no claude\nRefresh (spends a small Haiku request)',
+    'Last update time unknown\nRefresh failed: no claude\nRefresh (uses a small Haiku request)',
   );
 });
 
