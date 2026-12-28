@@ -413,7 +413,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             />
           )}
         </SettingsRow>
-        <SettingsRow label="Stalled after" help="Mark a working session as stalled after this many minutes with no activity. Press Enter to apply." disabled={!config}>
+        <SettingsRow label="Stalled after" help="Minutes with no activity before marking a working session stalled. Press Enter to apply." disabled={!config}>
           {(field) => (
             <span className="flex shrink-0 items-center gap-1.5">
               <input
@@ -476,7 +476,7 @@ export function SettingsView({ config, ui, openParts, onToggle, onChangeUi }: Se
             </span>
           )}
         </SettingsRow>
-        <SettingsRow label="Updates" help="Checks GitHub for the latest version. Only checks when you click this.">
+        <SettingsRow label="Updates" help="Checks GitHub for the latest version only when clicked.">
           {(field) =>
             update ? (
               <OutlineButton id={field.id} aria-describedby={field.helpId} onClick={() => attempt('about', openUpdate())}>

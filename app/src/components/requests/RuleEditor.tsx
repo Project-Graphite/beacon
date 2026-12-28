@@ -48,7 +48,7 @@ export function RuleEditor({ initialRule, initialDestination, disabled, onSave, 
         ))}
       </select>
       <p className="text-micro text-muted">
-        Claude Code saves this as a normal permission rule; Beacon keeps no rules of its own.
+        Claude Code saves it as a normal permission rule; Beacon keeps no rules of its own.
       </p>
       <div className="flex items-center gap-1.5">
         <FilledButton disabled={disabled || rule === null} onClick={() => rule && onSave(addRules(rule, destination))}>

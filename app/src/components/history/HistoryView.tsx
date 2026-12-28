@@ -61,7 +61,7 @@ export function HistoryView({ version, canOpen, onOpen, run }: HistoryViewProps)
   const body = () => {
     if (entries === null && error) {
       return (
-        <EmptyState title="Could not load history" detail={error}>
+        <EmptyState title="History unavailable" detail={error}>
           <OutlineButton onClick={() => setAttempt((count) => count + 1)}>Try again</OutlineButton>
         </EmptyState>
       );

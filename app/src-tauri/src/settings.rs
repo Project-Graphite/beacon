@@ -235,7 +235,7 @@ fn change_settings(
         && let Some(program) = other_starter(home)
     {
         return Err(format!(
-            "{program} already starts with your sessions. Turn that off in its settings first."
+            "{program} already starts with your sessions. Turn it off in its settings first."
         ));
     }
     let start_mode_changed = change.start_mode.is_some();
@@ -251,7 +251,7 @@ fn change_settings(
                     Ok(())
                 }
             })
-            .map_err(|error| format!("Could not apply startup setting: {error}"))
+            .map_err(|error| format!("Couldn't apply startup setting: {error}"))
     } else {
         Ok(())
     };
@@ -282,7 +282,7 @@ pub async fn open_logs_folder(feed: State<'_, Arc<Feed>>) -> Result<(), String> 
         .arg(feed.home.join("logs"))
         .spawn()
         .map(drop)
-        .map_err(|error| format!("cannot open the logs folder: {error}"))
+        .map_err(|error| format!("couldn't open logs folder: {error}"))
 }
 
 #[tauri::command]
@@ -337,7 +337,7 @@ pub async fn get_cards() -> Cards {
 #[tauri::command]
 pub async fn set_cards(change: Change) -> Result<Cards, String> {
     Cards::change(|cards| cards.apply(change))
-        .map_err(|error| format!("cannot save the notification settings: {error}"))?;
+        .map_err(|error| format!("couldn't save notification settings: {error}"))?;
     graphite_notifications::example();
     Ok(Cards::load())
 }

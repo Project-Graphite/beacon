@@ -59,7 +59,7 @@ export function RowSnoozeMenu({ until, open, onOpenChange, onSnooze, onClear }: 
       <IconButton
         ref={trigger}
         icon={until === null ? 'bell' : 'bell-off'}
-        title={until === null ? 'Snooze this session' : `Snoozed until ${clockTime(until)}`}
+        title={until === null ? 'Snooze session' : `Snoozed until ${clockTime(until)}`}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => onOpenChange(!open)}
@@ -69,7 +69,7 @@ export function RowSnoozeMenu({ until, open, onOpenChange, onSnooze, onClear }: 
         <div
           ref={items}
           role="menu"
-          aria-label="Snooze this session"
+          aria-label="Snooze session"
           className={`absolute top-full right-0 z-30 mt-1 w-52 origin-top-right rounded-popover border border-line bg-raised p-1.5 text-secondary shadow-popover ${shown.leaving ? 'pointer-events-none animate-dismiss' : 'animate-appear'}`}
         >
           {[5, 15, 60].map((minutes) => (

@@ -610,8 +610,8 @@ impl Engine {
             },
             now,
         );
-        session.add_step(StepKind::Notice, "Follow-up could not be delivered", now);
-        self.record(&session_id, "Stop", "Follow-up could not be delivered", now);
+        session.add_step(StepKind::Notice, "Follow-up not delivered", now);
+        self.record(&session_id, "Stop", "Follow-up not delivered", now);
         self.changed();
     }
 

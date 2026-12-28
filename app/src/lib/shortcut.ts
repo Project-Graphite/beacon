@@ -53,7 +53,7 @@ export function recordShortcut(press: KeyPress): Recorded {
   if (press.key === 'Escape' && modifiers.length === 0) return { kind: 'cancel' };
   if (MODIFIER_KEYS.has(press.key)) return { kind: 'pending' };
   const key = keyName(press.code);
-  if (key === null) return { kind: 'invalid', reason: 'That key cannot be used in a shortcut' };
+  if (key === null) return { kind: 'invalid', reason: 'Key cannot be used in a shortcut' };
   const functionKey = /^F\d+$/.test(key);
   const anchored = press.ctrlKey || press.altKey || press.metaKey;
   if (!anchored || (!functionKey && modifiers.length < 2)) {

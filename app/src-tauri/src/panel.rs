@@ -80,13 +80,13 @@ pub async fn show_transcript(feed: State<'_, Arc<Feed>>, path: String) -> Result
         .iter()
         .any(|entry| entry.transcript_path.as_deref() == Some(path.as_str()));
     if !known || !Path::new(&path).is_file() {
-        return Err("That transcript file is no longer available.".to_string());
+        return Err("Transcript file no longer available".to_string());
     }
     std::process::Command::new("explorer.exe")
         .raw_arg(format!("/select,\"{path}\""))
         .spawn()
         .map(drop)
-        .map_err(|error| format!("Could not open the transcript folder: {error}"))
+        .map_err(|error| format!("Couldn't open transcript folder: {error}"))
 }
 
 #[tauri::command]

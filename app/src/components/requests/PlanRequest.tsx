@@ -58,7 +58,7 @@ export function PlanRequest({ request, masked, sending, keys, send, onJump }: Pl
         </LineClamp>
       ) : (
         <p className="mt-1 text-secondary text-muted">
-          {gaveUp ? 'The plan text is not available here; read it in the session window.' : 'Loading the plan…'}
+          {gaveUp ? 'Plan text unavailable here; read it in the session window.' : 'Loading the plan…'}
         </p>
       )}
       {feedback ? (

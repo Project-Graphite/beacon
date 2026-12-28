@@ -330,16 +330,16 @@ pub fn send(settings: &AwaySettings, push: &Push) -> Result<(), String> {
         .stdout(Stdio::null())
         .stderr(Stdio::piped())
         .spawn()
-        .map_err(|error| format!("Could not start curl.exe: {error}"))?;
+        .map_err(|error| format!("Couldn't start curl.exe: {error}"))?;
     child
         .stdin
         .take()
-        .ok_or("Could not connect to curl.exe")?
+        .ok_or("No connection to curl.exe")?
         .write_all(config.as_bytes())
-        .map_err(|error| format!("Could not send the request to curl.exe: {error}"))?;
+        .map_err(|error| format!("Couldn't send request to curl.exe: {error}"))?;
     let output = child
         .wait_with_output()
-        .map_err(|error| format!("curl.exe failed to finish: {error}"))?;
+        .map_err(|error| format!("curl.exe did not finish: {error}"))?;
     if output.status.success() {
         Ok(())
     } else {
@@ -495,7 +495,7 @@ pub fn set_away(
 ) -> Result<AwayView, String> {
     let next = AwaySettings::load(&feed.home).changed(change)?;
     next.save(&feed.home)
-        .map_err(|error| format!("Could not save away alert settings: {error}"))?;
+        .map_err(|error| format!("Couldn't save away alert settings: {error}"))?;
     shell::post(&app, Action::AwayChanged);
     Ok(next.view())
 }
