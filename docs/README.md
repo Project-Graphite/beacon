@@ -1,16 +1,16 @@
 # Beacon
 
-Beacon is a Windows tray app and overlay that lists every running Claude Code, Codex, Antigravity and GitHub Copilot session in one panel and answers Claude Code permission requests and prompts from there.
+Beacon is a Windows tray app and overlay that brings every running Claude Code, Codex, Antigravity and GitHub Copilot session into one panel, where you can also answer Claude Code requests and send prompts.
 
 ## Capabilities
 
 - Lists sessions with their state, progress and current step, grouped by state.
 - Answers permission requests, questions and plan approvals for Claude Code sessions.
-- Sends a Claude Code session a prompt, queued for the end of its turn or as a wake-up.
+- Sends prompts to Claude Code sessions, queued for the end of the turn or sent immediately to wake an idle session.
 - Shows an overlay (an edge tab or a pill), a tray icon and notifications when a session needs attention.
 - Pushes alerts to a phone through ntfy or a webhook when the user is away.
 - Keeps a history of ended sessions, time and usage statistics, and Claude Code account usage.
-- Fails open: when Beacon is slow, stopped or crashed, the connected app continues as if Beacon were absent.
+- Fails open: if Beacon is closed or unavailable, connected apps continue running normally.
 
 ## At a glance
 
@@ -19,7 +19,7 @@ Beacon is a Windows tray app and overlay that lists every running Claude Code, C
 | Platform | Windows 11 |
 | Stack | Rust workspace (`beacon-protocol`, `beacon-hook`, `beacon-core`, `beacon-cli`), Tauri 2 host, React 19 and TypeScript panel |
 | Licence | MIT |
-| Status | Version 1.0.1; the installer is not code-signed |
+| Version | 1.0.1 |
 | Release downloads | [Beacon releases](https://github.com/Project-Graphite/beacon/releases) |
 | Source | [github.com/Project-Graphite/beacon](https://github.com/Project-Graphite/beacon) |
 

@@ -30,8 +30,8 @@ Sessions are grouped by state. Empty groups are not shown.
 | Snoozed | Sessions that would raise an alert but are snoozed, individually or globally. |
 | Working | `working` and `starting` sessions. |
 | Idle | All other open sessions. |
-| Background (N) | Open [unattended sessions](#unattended-sessions) that do not raise an alert. Folded by default. |
-| Ended (N) | Closed sessions. Folded by default. |
+| Background (N) | Open [unattended sessions](#unattended-sessions) that do not raise an alert. Collapsed by default. |
+| Ended (N) | Closed sessions. Collapsed by default. |
 | Hidden (N) | Sessions hidden with `X` or **Hide**. |
 
 Group headers offer bulk actions: acknowledge all, or hide all finished sessions.
@@ -52,7 +52,7 @@ A session is in view when its window is the foreground window, the screen is unl
 | Any other window that holds sessions | Every session in that window. |
 | The Beacon panel | The sessions that were in view before the panel took focus. |
 
-A session in view raises no alert: the overlay does not appear or pulse for it, and no sound, notification, peek or away alert is raised. The panel still lists it under **Needs you**, and the snapshot marks it `in_view`, which lets a connected app such as Duet hold its own notification. When the session leaves view while it still needs the user, its alerts are raised as usual.
+A session in view raises no alert: the overlay does not appear or pulse for it, and no sound, notification, overlay label or away alert is raised. The panel still lists it under **Needs you**, and the snapshot marks it `in_view`, which lets a connected app such as Duet hold its own notification. When the session leaves view while it still needs you, its alerts fire as usual.
 
 A session that finishes in view is acknowledged at once when it is the only session in view. Otherwise it stays finished, and alerts when it leaves view. A snoozed session is not marked `in_view`.
 

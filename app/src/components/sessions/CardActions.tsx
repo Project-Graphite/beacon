@@ -24,7 +24,7 @@ export function CardActions({ session, globalSnoozedUntil, run }: CardActionsPro
             title={`Snooze this session for ${minutes} minutes`}
             onClick={() => run(snooze(session.session_id, minutes))}
           >
-            Snooze {minutes}
+            Snooze {minutes}m
           </OutlineButton>
         ))}
       {snoozedUntil !== null && (

@@ -49,7 +49,7 @@ pub async fn get_detail(
     ask(feed.home.clone(), Request::Detail { session_id })
         .await?
         .detail
-        .ok_or_else(|| "the Beacon core sent no detail".to_string())
+        .ok_or_else(|| "Beacon did not return session details.".to_string())
 }
 
 #[tauri::command]
@@ -57,7 +57,7 @@ pub async fn get_ended(feed: State<'_, Arc<Feed>>) -> Result<Vec<Session>, Strin
     ask(feed.home.clone(), Request::Ended)
         .await?
         .ended
-        .ok_or_else(|| "the Beacon core sent no ended sessions".to_string())
+        .ok_or_else(|| "Beacon did not return ended sessions.".to_string())
 }
 
 #[tauri::command]
@@ -68,7 +68,7 @@ pub async fn get_history(
     ask(feed.home.clone(), Request::History { limit })
         .await?
         .history
-        .ok_or_else(|| "the Beacon core sent no history".to_string())
+        .ok_or_else(|| "Beacon did not return session history.".to_string())
 }
 
 #[tauri::command]
@@ -80,13 +80,13 @@ pub async fn show_transcript(feed: State<'_, Arc<Feed>>, path: String) -> Result
         .iter()
         .any(|entry| entry.transcript_path.as_deref() == Some(path.as_str()));
     if !known || !Path::new(&path).is_file() {
-        return Err("that transcript is no longer available".to_string());
+        return Err("That transcript file is no longer available.".to_string());
     }
     std::process::Command::new("explorer.exe")
         .raw_arg(format!("/select,\"{path}\""))
         .spawn()
         .map(drop)
-        .map_err(|error| format!("cannot open the transcript folder: {error}"))
+        .map_err(|error| format!("Could not open the transcript folder: {error}"))
 }
 
 #[tauri::command]

@@ -1,6 +1,6 @@
 # Prompts
 
-A prompt is text that the user sends to a Claude Code session from Beacon, from the prompt box of a session or with `beacon prompt`.
+You can send prompts to a Claude Code session from its prompt box in Beacon or with `beacon prompt`.
 
 Prompts are available for Claude Code sessions that have not ended. For any other app, the error is "Send the prompt from the session's own app".
 
@@ -17,7 +17,7 @@ Prompts are available for Claude Code sessions that have not ended. For any othe
 
 ## How a prompt arrives
 
-On Windows, a prompt to a session in a terminal is typed into that terminal, on the at-turn-end and wake paths. Claude Code records it as a message from the user, so it can approve what the session asked for in its last message, and a prompt such as `/compact` runs the command. A draft in the prompt box is set aside with `Ctrl+S` first and is back after the prompt is sent.
+On Windows, prompts sent via the at-turn-end or wake paths to a terminal session are typed directly into the terminal. Claude Code treats them as normal typed input, so replies can approve previous messages and slash commands like `/compact` run normally. Any unsent draft in the prompt box is stashed with `Ctrl+S` and restored afterwards.
 
 In these cases the prompt arrives through the hook instead, as "The user sent this follow-up from Beacon", which Claude Code marks as automated:
 
@@ -42,6 +42,6 @@ A prompt is `queued`, `delivered`, `acknowledged` or `failed`. A failed prompt c
 | :--- | :--- |
 | The session ended before the turn finished. | The session ended with the prompt still queued. |
 | The turn was interrupted before it finished. | The turn was interrupted. |
-| Claude's hook went away before the prompt reached it. | The hook process exited before delivery. |
+| Claude's hook closed before the prompt could be delivered. | The hook process exited before delivery. |
 
 Queued prompts are stored in `state.json` and survive a restart of Beacon.

@@ -61,7 +61,7 @@ export function HistoryView({ version, canOpen, onOpen, run }: HistoryViewProps)
   const body = () => {
     if (entries === null && error) {
       return (
-        <EmptyState title="Could not load the history" detail={error}>
+        <EmptyState title="Could not load history" detail={error}>
           <OutlineButton onClick={() => setAttempt((count) => count + 1)}>Try again</OutlineButton>
         </EmptyState>
       );
@@ -121,8 +121,8 @@ export function HistoryView({ version, canOpen, onOpen, run }: HistoryViewProps)
               type="text"
               role="searchbox"
               value={query}
-              placeholder="Search the history"
-              aria-label="Search the history"
+              placeholder="Search history"
+              aria-label="Search history"
               autoComplete="off"
               spellCheck={false}
               onChange={(event) => setQuery(event.target.value)}

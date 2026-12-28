@@ -144,7 +144,7 @@ export const SessionRow = memo(function SessionRow({
             </span>
           </Body>
           {crossedOff ? (
-            <TextButton title="Show it in the list again" onClick={() => onRestore(session.session_id)}>
+            <TextButton title="Show session in list again" onClick={() => onRestore(session.session_id)}>
               Show
             </TextButton>
           ) : (

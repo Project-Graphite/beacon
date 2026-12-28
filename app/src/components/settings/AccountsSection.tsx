@@ -67,7 +67,7 @@ export function AccountsSection({ open, onToggle }: AccountsSectionProps) {
       <>
         <SettingsRow
           label="Usage"
-          help={usage ? usageTitle(usage, Date.now(), null) : 'Claude Code has not stored usage for this account yet. Refresh asks for a reading.'}
+          help={usage ? usageTitle(usage, Date.now(), null) : 'No usage data from Claude Code yet. Click Refresh to check now.'}
         >
           {(field) => (
             <span className="flex shrink-0 items-center gap-1.5">
@@ -107,7 +107,7 @@ export function AccountsSection({ open, onToggle }: AccountsSectionProps) {
   return (
     <SettingsSection label="Accounts" summary={accounts ? accountsSummary(accounts) : ''} open={open} onToggle={onToggle} error={error}>
       {accounts === null && !error && <p className="px-4 text-secondary text-muted">Looking for Claude Code accounts</p>}
-      {accounts?.length === 0 && <p className="px-4 text-secondary text-muted">No Claude Code account folder was found.</p>}
+      {accounts?.length === 0 && <p className="px-4 text-secondary text-muted">No Claude Code accounts found.</p>}
       {accounts && accounts.length > 0 && (
         <div className="mx-3 rounded-field border border-line-soft">
           {accounts.map((account) =>
@@ -137,7 +137,7 @@ export function AccountsSection({ open, onToggle }: AccountsSectionProps) {
           )}
         </div>
       )}
-      <SettingsRow label="Add folder" help="A Claude Code config folder outside ~/.claude and ~/.claude-profiles, the one CLAUDE_CONFIG_DIR points to.">
+      <SettingsRow label="Add folder" help="Add a Claude Code config folder outside ~/.claude and ~/.claude-profiles (such as a custom CLAUDE_CONFIG_DIR).">
         {(field) => (
           <span className="flex min-w-0 items-center gap-1.5">
             <input

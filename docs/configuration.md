@@ -58,8 +58,8 @@ Stored in `config.json`. **Stalled after**, **Answer headless runs** and **Clear
 | Key | Type | Default | Description |
 | :--- | :--- | :--- | :--- |
 | `stall_minutes` | integer, 1 to 240 | `10` | A working session with no transcript growth and no event for this long becomes stalled (**Stalled after**). |
-| `clear_finished_minutes` | integer, minutes | `10` | A finished session is acknowledged after this long. `0` never acknowledges (**Clear finished after**; choices are Never, 5 min, 10 min, 30 min, 1 hour). |
-| `answer_unattended` | boolean | `false` | When `false`, a permission request from an unattended run (`claude -p` with nobody attached, or a run with `BEACON_UNATTENDED=1`) is passed straight through and never waits on Beacon (**Answer headless runs**). |
+| `clear_finished_minutes` | integer, minutes | `10` | Automatically acknowledges finished sessions after this time. `0` disables automatic acknowledgement (**Clear finished after**; choices are Never, 5 min, 10 min, 30 min, 1 hour). |
+| `answer_unattended` | boolean | `false` | When `false`, permission requests from unattended runs (`claude -p` or runs with `BEACON_UNATTENDED=1`) pass through automatically without waiting (**Answer headless runs**). |
 | `log_level` | `error`, `warn`, `info`, `debug` | `info` | Log verbosity. File only. |
 
 ## App settings
@@ -72,7 +72,7 @@ Stored in `ui.json`. A value of the wrong type or outside its allowed set is rep
 | :--- | :--- | :--- | :--- |
 | `style` | Style | `tab` (Edge tab), `pill` | `tab` |
 | `pill_background` | Pill background | `solid`, `none` | `solid` |
-| `visibility` | Show it | `always`, `active` (While sessions are active), `attention` (Only when a session needs you), `never` | `active` |
+| `visibility` | Show overlay | `always`, `active` (While sessions are active), `attention` (Only when a session needs you), `never` | `active` |
 | `reveal_on_hover` | Reveal on hover | boolean | `true` |
 | `open_on_hover` | Open panel on hover | boolean | `true` for the edge tab, `false` for the pill |
 | `size` | Size | `small`, `medium`, `large` | `medium` |
@@ -86,18 +86,18 @@ Stored in `ui.json`. A value of the wrong type or outside its allowed set is rep
 | Key | Label | Values | Default |
 | :--- | :--- | :--- | :--- |
 | `attention_style` | Attention > Style | `colour`, `pulse`, `pulse_peek` | `pulse_peek` |
-| `attention_repeat_seconds` | Remind me | `0` (Off), `30`, `60`, `120`, `300` | `60` |
-| `peek_seconds` | Label stays for | 2 to 10 seconds | `4` |
+| `attention_repeat_seconds` | Repeat pulse | `0` (Off), `30`, `60`, `120`, `300` | `60` |
+| `peek_seconds` | Label duration | 2 to 10 seconds | `4` |
 | `toasts_enabled` | Notifications | boolean | `true` |
-| `toast_on_finished` | Also when finished | boolean | `true` |
+| `toast_on_finished` | Notify when finished | boolean | `true` |
 | `sounds_enabled` | Sounds | boolean | `false` |
 | `start_mode` | Start Beacon | `claude` (When a session starts), `login` (When I sign in to Windows), `manual` (Only when I open it) | `claude` |
-| `quit_when_idle_minutes` | Close when unused for | `0` (Never), `5`, `15`, `60` | `15` |
+| `quit_when_idle_minutes` | Auto-close after | `0` (Never), `5`, `15`, `60` | `15` |
 | `hotkey` | Shortcut | key combination | `Ctrl+Alt+Space` |
 
 Where notifications show, how long they stay and whether they cover full-screen games is shared with the other Graphite apps, in `%LOCALAPPDATA%\Graphite\notifications.json`. See [Notifications](features/notifications.md#settings).
 
-`quit_when_idle_minutes` applies when a session launched the app: Beacon quits after that long without a live session.
+`quit_when_idle_minutes` applies when Beacon was started by a session: it closes after that time with no open sessions.
 
 The **When I sign in to Windows** start mode writes the `Beacon` value under `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`. The settings that change the start mode apply only to an installed copy, not to a build run from a `target` folder.
 
@@ -115,4 +115,4 @@ Stored in `away.json`. See [Away alerts](features/away-alerts.md).
 
 ## Tray menu
 
-The tray menu holds **Open Beacon**, **Acknowledge finished (N)**, **Snooze** (5 minutes, 15 minutes, 1 hour, **End snooze**), **Attention** (Notifications, Also when finished, Sounds), **Settings...** and **Quit Beacon**. Its entries change the same `ui.json` settings as the panel.
+The tray menu holds **Open Beacon**, **Acknowledge finished (N)**, **Snooze** (5 minutes, 15 minutes, 1 hour, **End snooze**), **Attention** (Notifications, Notify when finished, Sounds), **Settings...** and **Quit Beacon**. Its entries change the same `ui.json` settings as the panel.

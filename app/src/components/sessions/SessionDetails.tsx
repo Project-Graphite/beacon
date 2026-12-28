@@ -41,12 +41,12 @@ export function SessionDetails({ session, detail, open, onToggle }: SessionDetai
               <dl className="grid grid-cols-2 gap-x-6 gap-y-0.5 text-secondary">
                 {(
                   [
-                    ['input', usage.input_tokens],
-                    ['output', usage.output_tokens],
-                    ['cache write', usage.cache_creation_tokens],
-                    ['cache read', usage.cache_read_tokens],
-                    ['subagent', usage.subagent_tokens],
-                    ['context', usage.context_tokens],
+                    ['Input', usage.input_tokens],
+                    ['Output', usage.output_tokens],
+                    ['Cache write', usage.cache_creation_tokens],
+                    ['Cache read', usage.cache_read_tokens],
+                    ['Subagent', usage.subagent_tokens],
+                    ['Context', usage.context_tokens],
                   ] as const
                 ).map(([label, count]) => (
                   <div key={label} className="flex justify-between gap-2">
@@ -57,7 +57,7 @@ export function SessionDetails({ session, detail, open, onToggle }: SessionDetai
               </dl>
               {usage.reported_cost_usd !== null && (
                 <p className="mt-1.5 text-micro text-muted">
-                  reported cost ${usage.reported_cost_usd.toFixed(2)} (list price, from Claude Code)
+                  Reported cost: ${usage.reported_cost_usd.toFixed(2)} (list price, from Claude Code)
                 </p>
               )}
             </div>

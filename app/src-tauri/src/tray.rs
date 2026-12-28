@@ -98,7 +98,7 @@ fn menu(app: &AppHandle, home: &Path, snoozed: bool, finished: usize) -> tauri::
         checkable(
             app,
             "also-finished",
-            "Also when finished",
+            "Notify when finished",
             true,
             settings.toast_on_finished,
         )?,

@@ -2,7 +2,7 @@
 
 This page lists the keys the Beacon panel responds to.
 
-Single-letter keys act only when no text field has focus and no modifier key is held. Keys that answer a request are ignored for 0.4 seconds after the marked request changes.
+Single-letter keys work only when no text field is focused and no modifier key is held. Keys that answer a request are ignored for 0.4 seconds after the active request changes.
 
 ## Global
 
@@ -33,9 +33,9 @@ Single-letter keys act only when no text field has focus and no modifier key is 
 | `[`, `]` | Open the previous or next session in the list. |
 | `/` | Focus the prompt box. |
 
-## Marked request
+## Active request
 
-When a session has a pending request, one request is marked. The keys below act on it, in the list and in the open session.
+When a session has a pending request, one request is active. The keys below act on it, in the list and in the open session.
 
 | Request | `A` | `D` | `M` |
 | :--- | :--- | :--- | :--- |
@@ -43,4 +43,4 @@ When a session has a pending request, one request is marked. The keys below act 
 | Question | Submit the answer | Dismiss | none |
 | Plan | Approve plan | Keep planning | Reject with feedback |
 
-`Tab` and `Shift+Tab` mark the next or previous request when several are pending. For `A`, `D` and `M`, when the marked request is not fully visible the key scrolls it into view instead, and when its session is not open the key opens the session.
+`Tab` and `Shift+Tab` cycle to the next or previous request when several are pending. For `A`, `D` and `M`, if the active request is scrolled out of view the key scrolls to it first, and if its session is not open the key opens it.

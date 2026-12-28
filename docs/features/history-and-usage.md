@@ -4,7 +4,7 @@ Beacon records ended sessions, aggregates time and usage statistics, and reads C
 
 ## History
 
-Ended sessions are appended to `history.jsonl` in the Beacon home folder, which is trimmed at 2 MiB. Up to 5000 rows are loaded. Each row holds the session identifier, provider, title, account, project, folder, branch, start and end times, working and waiting time, tokens, cost and an excerpt of at most 200 characters of the last message. The history view groups rows by day and has a search field.
+Ended sessions are saved to `history.jsonl` in the Beacon home folder (trimmed at 2 MiB; up to 5000 entries loaded). Each entry records session details (ID, provider, title, account, project, folder and branch), timing (start, end, working and waiting time), tokens, cost and a 200-character excerpt of the last message. The history view groups sessions by day and supports search.
 
 ## Statistics
 
@@ -18,7 +18,7 @@ The statistics view totals the sessions that ended in the last 7 or 30 days: ses
 
 Claude Code stores the plan limits of the 5-hour and 7-day windows in each account's `.claude.json`; Beacon reads them from there. The panel header shows a usage ring, and **Settings > Accounts** shows each account with its usage.
 
-Selecting the usage ring in the header, **Refresh** in **Settings > Accounts** or `beacon usage --refresh` asks for a new reading by running one `claude -p --model haiku` request with hooks disabled and no session persistence. It spends a small request on the account and has a timeout of 60 seconds. Beacon makes no other network connections of its own, apart from [away alerts](away-alerts.md) and **Check for updates** in **Settings > About**.
+Clicking the usage ring in the header, clicking **Refresh** in **Settings > Accounts**, or running `beacon usage --refresh` fetches current usage via one `claude -p --model haiku` request (hooks disabled, no session persistence, 60-second timeout). This uses a small Haiku request on that account. Beacon only connects to the network for usage refreshes, [away alerts](away-alerts.md) and **Check for updates**.
 
 ## Usage warnings
 

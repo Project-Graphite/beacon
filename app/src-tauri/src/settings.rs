@@ -251,7 +251,7 @@ fn change_settings(
                     Ok(())
                 }
             })
-            .map_err(|error| format!("cannot apply the start mode: {error}"))
+            .map_err(|error| format!("Could not apply startup setting: {error}"))
     } else {
         Ok(())
     };

@@ -27,10 +27,10 @@ in the pictures are made up.
 
 - Lists every running session with its state, progress and current step.
 - Answers Claude Code's permission prompts, questions and plan approvals from one place.
-- Sends a Claude Code session a prompt, now or when its turn ends.
+- Sends prompts to Claude Code sessions, immediately or when the current turn ends.
 - Shows a small overlay (an edge tab or a pill) and notifies you when a session needs you.
-- Keeps headless and delegated runs out of the way in a folded Background group, alerting only when one waits on your answer.
-- Fails open: when Beacon is slow, stopped or crashed, your agent carries on as if it were not there.
+- Keeps headless and delegated runs out of the way in a collapsed Background group, alerting only when one needs your input.
+- Fails open: if Beacon is closed or unavailable, your coding agent continues running normally.
 
 ## How it works
 
@@ -44,9 +44,9 @@ flowchart LR
     H --> CC
 ```
 
-Your agent runs Beacon's small helper for each hook event. The helper hands the event to Beacon over a
-named pipe that only your user can open and, for a permission request, waits for your answer. When
-Beacon is not running, the helper steps aside at once.
+Your agent runs Beacon's small helper for each hook event. The helper forwards the event to Beacon over a
+user-only named pipe and, for permission requests, waits for your answer. When Beacon is not running, the
+helper exits immediately so your agent continues without delay.
 
 ## Walkthrough
 
@@ -56,18 +56,18 @@ Beacon is not running, the helper steps aside at once.
 </p>
 
 1. Open the panel from the edge tab, the pill, the tray icon or `Ctrl+Alt+Space` (changeable in Settings).
-2. Sessions are grouped by state. Open one to see its plan, recent activity and the request it waits on.
-3. Allow, deny or answer it. A request that looks destructive needs a second deliberate press, and
-   secrets in a request stay masked until you ask to see them.
-4. Type in the prompt box to send a Claude Code session a prompt. It is queued while the session works and wakes
-   an idle one.
+2. Sessions are grouped by state. Open one to see its plan, recent activity and any pending requests.
+3. Allow, deny or answer requests directly. Destructive commands need a second press to confirm, and
+   secrets stay masked until you choose to reveal them.
+4. Use the prompt box to send prompts to Claude Code sessions. Prompts queue while a turn is running and
+   wake idle sessions.
 
 ## Install
 
 Requires Windows 11.
 
 1. Download `Beacon-<version>-setup.exe` from [Releases](https://github.com/Project-Graphite/beacon/releases).
-2. Run it. It installs for your user only. The installer is not code-signed yet, so SmartScreen may
+2. Run it. It installs for your user only. Because the installer is not code-signed, SmartScreen may
    warn: choose **More info**, then **Run anyway**.
 3. The installer names the coding agents it finds and asks whether to connect them. **Yes** adds Beacon's
    hooks to [each agent's own settings](docs/configuration.md#folders-and-files) and keeps a backup.
@@ -76,11 +76,13 @@ Beacon installs into `%LOCALAPPDATA%\Beacon\app` and starts in the tray. To remo
 **Settings > Apps > Installed apps > Beacon > Uninstall**; that also removes the hooks, unless Lattice is
 installed and still uses them.
 
-The release also has a portable `beacon-<version>-windows-x64.zip`: run
-`beacon.exe install --provider <claude|codex|antigravity|copilot> --yes`, then `beacon-app.exe`; undo it
-with `beacon.exe uninstall --all --yes`. `beacon.exe doctor` checks the hooks and the core, and
-`beacon.exe status` lists sessions from a terminal. Other programs on the PC can follow the same sessions
-through [Beacon's connection](docs/reference/connection.md).
+A portable zip (`beacon-<version>-windows-x64.zip`) is also included in each release:
+
+- Connect an agent: `beacon.exe install --provider <claude|codex|antigravity|copilot> --yes`, then run `beacon-app.exe`.
+- Remove all hooks: `beacon.exe uninstall --all --yes`.
+- Check setup or view sessions in a terminal: `beacon.exe doctor` and `beacon.exe status`.
+
+Other local programs can follow sessions through [Beacon's connection](docs/reference/connection.md).
 
 ## Build from source
 
